@@ -1,11 +1,11 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { DataTable } from "@/components/DataTable";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { DataTable, type TableState } from "@/components/DataTable";
 import { FilterBar } from "@/components/FilterBar";
 import { Pagination } from "@/components/Pagination";
-import { api, type SalesPage } from "@/lib/api";
+import { api, ApiError, type SalesPage } from "@/lib/api";
 import {
   PAGE_SIZE,
   parseSalesState,
@@ -35,13 +35,36 @@ function changePage(page: number) {
   pushState({ filters, page });
 }
 
+function clearFilters() {
+  pushState({ filters: {}, page: 1 });
+}
+
+function friendlyMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 422) {
+    return "These filters are not valid. Check that the From date is not after the To date.";
+  }
+  return "We could not load the sales data. Check that the API is running, then try again.";
+}
+
+/** The answer to one request, and which request it answers. */
+type Outcome = {
+  requestKey: string;
+  filterKey: string;
+  data: SalesPage | null;
+  message: string;
+};
+
 /** Connects the URL, filters, table and pagination to the API. */
 export function SalesView() {
   const search = useSearchParams().toString();
   const { filters, page } = useMemo(() => parseSalesState(search), [search]);
+  const [attempt, setAttempt] = useState(0);
   const [brands, setBrands] = useState<string[]>([]);
-  const [result, setResult] = useState<SalesPage | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+
+  const filterKey = toSalesSearch({ filters, page: 1 });
+  const requestKey = `${toSalesSearch({ filters, page })}#${attempt}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,7 +75,7 @@ export function SalesView() {
         // Without the list the filter only offers "All"; the table still works.
       });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     // Cancel the old request when a filter changes, so a slow old response
@@ -61,14 +84,33 @@ export function SalesView() {
     api
       .sales({ ...filters, page, page_size: PAGE_SIZE }, controller.signal)
       .then((data) => {
-        setResult(data);
-        setFailed(false);
+        setOutcome({ requestKey, filterKey, data, message: "" });
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message = friendlyMessage(error);
+        setOutcome({ requestKey, filterKey, data: null, message });
       });
     return () => controller.abort();
-  }, [filters, page]);
+  }, [filters, page, requestKey, filterKey]);
+
+  // An outcome for an older request means the current one is still loading.
+  const current = outcome?.requestKey === requestKey ? outcome : null;
+  let state: TableState;
+  let statusText = "";
+  if (current === null) {
+    state = { status: "loading" };
+    statusText = "Loading sales...";
+  } else if (current.data === null) {
+    state = { status: "error", message: current.message };
+  } else {
+    const { items, total } = current.data;
+    state = total === 0 ? { status: "empty" } : { status: "ready", items };
+    statusText = `${total.toLocaleString("en-IN")} rows`;
+  }
+
+  // While another page of the same results loads, keep the page buttons.
+  const total = outcome?.filterKey === filterKey ? outcome.data?.total : 0;
 
   return (
     <div className="mt-4 flex flex-col gap-4">
@@ -76,27 +118,63 @@ export function SalesView() {
         filters={filters}
         brands={brands}
         onChange={changeFilters}
-        onClear={() => pushState({ filters: {}, page: 1 })}
+        onClear={clearFilters}
       />
 
-      {failed ? (
-        <p role="alert">We could not load the sales data.</p>
-      ) : result === null ? (
-        <p role="status">Loading sales...</p>
-      ) : (
-        <>
-          <p role="status" className="font-medium">
-            {result.total.toLocaleString("en-IN")} rows
-          </p>
-          <DataTable items={result.items} />
-          <Pagination
-            page={page}
-            pageSize={PAGE_SIZE}
-            total={result.total}
-            onPageChange={changePage}
-          />
-        </>
-      )}
+      <p
+        ref={statusRef}
+        role="status"
+        tabIndex={-1}
+        className="min-h-6 font-medium outline-none"
+      >
+        {statusText}
+      </p>
+
+      <DataTable
+        state={state}
+        // The clicked button disappears, so move the keyboard focus first.
+        onRetry={() => {
+          statusRef.current?.focus();
+          setAttempt(attempt + 1);
+        }}
+        onClear={() => {
+          statusRef.current?.focus();
+          clearFilters();
+        }}
+      />
+
+      {total ? (
+        <Pagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onPageChange={changePage}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function doNothing() {}
+
+/** Shown for a moment until the browser has read the filters from the URL. */
+export function SalesViewFallback() {
+  return (
+    <div className="mt-4 flex flex-col gap-4">
+      <FilterBar
+        filters={{}}
+        brands={[]}
+        onChange={doNothing}
+        onClear={doNothing}
+      />
+      <p role="status" className="min-h-6 font-medium">
+        Loading sales...
+      </p>
+      <DataTable
+        state={{ status: "loading" }}
+        onRetry={doNothing}
+        onClear={doNothing}
+      />
     </div>
   );
 }
