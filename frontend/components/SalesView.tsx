@@ -1,16 +1,44 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { DataTable } from "@/components/DataTable";
 import { FilterBar } from "@/components/FilterBar";
 import { Pagination } from "@/components/Pagination";
 import { api, type SalesPage } from "@/lib/api";
-import { PAGE_SIZE, type SalesFilters } from "@/lib/salesFilters";
+import {
+  PAGE_SIZE,
+  parseSalesState,
+  toSalesSearch,
+  type SalesFilters,
+  type SalesState,
+} from "@/lib/salesFilters";
 
-/** Connects the filters, table and pagination to the API. */
+/** Put the state in the URL. Next.js then re-renders useSearchParams. */
+function pushState(state: SalesState) {
+  const search = toSalesSearch(state);
+  const url = search ? `/sales?${search}` : "/sales";
+  if (url !== window.location.pathname + window.location.search) {
+    window.history.pushState(null, "", url);
+  }
+}
+
+// Both read the URL at the moment of the change, so two quick changes
+// (for example both dates) never overwrite each other.
+function changeFilters(changes: SalesFilters) {
+  const { filters } = parseSalesState(window.location.search);
+  pushState({ filters: { ...filters, ...changes }, page: 1 });
+}
+
+function changePage(page: number) {
+  const { filters } = parseSalesState(window.location.search);
+  pushState({ filters, page });
+}
+
+/** Connects the URL, filters, table and pagination to the API. */
 export function SalesView() {
-  const [filters, setFilters] = useState<SalesFilters>({});
-  const [page, setPage] = useState(1);
+  const search = useSearchParams().toString();
+  const { filters, page } = useMemo(() => parseSalesState(search), [search]);
   const [brands, setBrands] = useState<string[]>([]);
   const [result, setResult] = useState<SalesPage | null>(null);
   const [failed, setFailed] = useState(false);
@@ -47,14 +75,8 @@ export function SalesView() {
       <FilterBar
         filters={filters}
         brands={brands}
-        onChange={(changes) => {
-          setFilters({ ...filters, ...changes });
-          setPage(1);
-        }}
-        onClear={() => {
-          setFilters({});
-          setPage(1);
-        }}
+        onChange={changeFilters}
+        onClear={() => pushState({ filters: {}, page: 1 })}
       />
 
       {failed ? (
@@ -71,7 +93,7 @@ export function SalesView() {
             page={page}
             pageSize={PAGE_SIZE}
             total={result.total}
-            onPageChange={setPage}
+            onPageChange={changePage}
           />
         </>
       )}

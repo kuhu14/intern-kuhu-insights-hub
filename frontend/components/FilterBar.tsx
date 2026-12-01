@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { DateInput } from "@/components/DateInput";
 import { CHANNELS, REGIONS, type SalesFilters } from "@/lib/salesFilters";
 
 type FilterBarProps = {
@@ -18,6 +19,9 @@ export function FilterBar({
   onChange,
   onClear,
 }: FilterBarProps) {
+  // A new key resets the date inputs, dropping a date still being typed.
+  const [clearCount, setClearCount] = useState(0);
+
   // Keep the chosen brand visible even before the brand list has loaded.
   const brandOptions =
     filters.brand && !brands.includes(filters.brand)
@@ -97,26 +101,22 @@ export function FilterBar({
       </Field>
 
       <Field id="filter-date-from" label="From">
-        <input
+        <DateInput
+          key={clearCount}
           id="filter-date-from"
-          type="date"
           className={CONTROL_CLASS}
           value={filters.date_from ?? ""}
-          onChange={(event) =>
-            onChange({ date_from: event.target.value || undefined })
-          }
+          onChange={(value) => onChange({ date_from: value || undefined })}
         />
       </Field>
 
       <Field id="filter-date-to" label="To">
-        <input
+        <DateInput
+          key={clearCount}
           id="filter-date-to"
-          type="date"
           className={CONTROL_CLASS}
           value={filters.date_to ?? ""}
-          onChange={(event) =>
-            onChange({ date_to: event.target.value || undefined })
-          }
+          onChange={(value) => onChange({ date_to: value || undefined })}
         />
       </Field>
 
@@ -124,7 +124,10 @@ export function FilterBar({
         <button
           type="button"
           className="h-10 rounded border border-slate-500 bg-white px-4 font-medium hover:bg-slate-100"
-          onClick={onClear}
+          onClick={() => {
+            setClearCount(clearCount + 1);
+            onClear();
+          }}
         >
           Clear filters
         </button>

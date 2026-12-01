@@ -25,7 +25,7 @@ export function Pagination({
         type="button"
         className={BUTTON_CLASS}
         disabled={page <= 1}
-        onClick={() => onPageChange(page - 1)}
+        onClick={() => onPageChange(Math.min(page - 1, totalPages))}
       >
         Previous
       </button>
