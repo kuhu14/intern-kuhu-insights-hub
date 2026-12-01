@@ -5,9 +5,6 @@ type PaginationProps = {
   onPageChange: (page: number) => void;
 };
 
-const BUTTON_CLASS =
-  "h-10 rounded border border-slate-500 bg-white px-4 font-medium hover:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white";
-
 export function Pagination({
   page,
   pageSize,
@@ -21,25 +18,41 @@ export function Pagination({
       aria-label="Pagination"
       className="flex items-center justify-between gap-2"
     >
-      <button
-        type="button"
-        className={BUTTON_CLASS}
+      <PageButton
+        label="Previous"
         disabled={page <= 1}
         onClick={() => onPageChange(Math.min(page - 1, totalPages))}
-      >
-        Previous
-      </button>
+      />
       <p className="text-sm">
         Page {page} of {totalPages}
       </p>
-      <button
-        type="button"
-        className={BUTTON_CLASS}
+      <PageButton
+        label="Next"
         disabled={page >= totalPages}
         onClick={() => onPageChange(page + 1)}
-      >
-        Next
-      </button>
+      />
     </nav>
+  );
+}
+
+type PageButtonProps = {
+  label: "Previous" | "Next";
+  disabled: boolean;
+  onClick: () => void;
+};
+
+function PageButton({ label, disabled, onClick }: PageButtonProps) {
+  return (
+    // aria-disabled, unlike disabled, keeps the keyboard focus on the button
+    // when the first or last page is reached.
+    <button
+      type="button"
+      aria-label={`${label} page`}
+      aria-disabled={disabled}
+      className="h-10 rounded border border-slate-500 bg-white px-4 font-medium hover:bg-slate-100 aria-disabled:cursor-not-allowed aria-disabled:border-slate-200 aria-disabled:text-slate-400 aria-disabled:hover:bg-white"
+      onClick={disabled ? undefined : onClick}
+    >
+      {label}
+    </button>
   );
 }

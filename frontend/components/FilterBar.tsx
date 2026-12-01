@@ -100,7 +100,7 @@ export function FilterBar({
         </select>
       </Field>
 
-      <Field id="filter-date-from" label="From">
+      <Field id="filter-date-from" label="From date">
         <DateInput
           key={clearCount}
           id="filter-date-from"
@@ -110,7 +110,7 @@ export function FilterBar({
         />
       </Field>
 
-      <Field id="filter-date-to" label="To">
+      <Field id="filter-date-to" label="To date">
         <DateInput
           key={clearCount}
           id="filter-date-to"

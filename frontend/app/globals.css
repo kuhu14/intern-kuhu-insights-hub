@@ -17,8 +17,10 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
-/* Every link, button and input shows where the keyboard focus is. */
-:is(a, button, input, select):focus-visible {
+/* Everything that can take the keyboard focus shows where it is. A date input
+   also keeps its outline while the calendar button inside it has the focus. */
+:is(a, button, input, select, [tabindex]):focus-visible,
+input[type="date"]:focus-within {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }

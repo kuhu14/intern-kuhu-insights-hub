@@ -125,7 +125,7 @@ export function SalesView() {
         ref={statusRef}
         role="status"
         tabIndex={-1}
-        className="min-h-6 font-medium outline-none"
+        className="min-h-6 font-medium"
       >
         {statusText}
       </p>

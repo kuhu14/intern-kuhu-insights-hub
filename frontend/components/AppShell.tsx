@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -19,6 +19,19 @@ type AppShellProps = {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Escape closes the menu and returns the keyboard focus to its button.
+  useEffect(() => {
+    if (!menuOpen) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      menuButtonRef.current?.focus();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
 
   return (
     <>
@@ -31,6 +44,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
         <button
+          ref={menuButtonRef}
           type="button"
           className="flex size-10 items-center justify-center rounded hover:bg-slate-100 md:hidden"
           aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -86,7 +100,7 @@ export function AppShell({ children }: AppShellProps) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="min-w-0 flex-1 p-4 outline-none md:p-6"
+          className="min-w-0 flex-1 p-4 md:p-6"
         >
           {children}
         </main>
