@@ -11,7 +11,7 @@ All data is synthetic: it mimics Emami's structure (regions, brands, SKUs, distr
 | Git | 2.x or later |
 | VS Code | latest |
 | Python | 3.11+ |
-| Node.js | 20+ |
+| Node.js | 24.15+ (or 22.22.2+) |
 | GitHub account | with an SSH key added |
 
 ## Environment Check
@@ -50,6 +50,42 @@ pre-commit install
 ```
 
 Run every check by hand with `pre-commit run --all-files`. More details and a demo are in `docs/quality-tools.md`.
+
+## Run the App (API + frontend)
+Use two terminals, both starting at the repository root.
+
+### First time only
+```powershell
+# API
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd ..
+
+# Frontend
+cd frontend
+npm ci
+Copy-Item .env.example .env.local    # sets NEXT_PUBLIC_API_URL
+cd ..
+```
+
+### Terminal 1: API on http://localhost:8000
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+### Terminal 2: frontend on http://localhost:3000
+```powershell
+cd frontend
+npm run dev
+```
+
+Open http://localhost:3000/sales. It should show 50 rows and "5,418 rows".
+Use `localhost`, not `127.0.0.1`: the API's CORS rule allows only `http://localhost:3000`.
+Press `Ctrl+C` in each terminal to stop.
+
+The API reads the CSV by default, so no database is needed.
 
 ## Sales API (Week 3)
 A read-only FastAPI service over the cleaned Week 2 dataset (`data_pipeline/output/clean_sales.csv`).
@@ -142,6 +178,122 @@ backend/app/
   schemas/          Pydantic request/response models and enums
 backend/tests/      pytest + TestClient API tests
 backend/scripts/    export_openapi.py
+```
+
+## Postgres (Week 4)
+The same API can read from PostgreSQL 16 instead of the CSV. Five master tables
+(`regions`, `states`, `distributors`, `brands`, `skus`) and a `sales` fact table, with
+foreign keys, NOT NULL, NUMERIC money and a CHECK that returns have negative quantity.
+Schema diagram: [`docs/erd.md`](docs/erd.md).
+
+### Set up the database from scratch
+1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` (`.env` is never committed).
+2. Start Postgres 16, either way:
+   - **Docker:** `docker compose up -d` (repo root)
+   - **Local install:** install PostgreSQL 16, then create the user and database from `.env`:
+     `CREATE USER insights WITH PASSWORD '...'; CREATE DATABASE insights_hub OWNER insights;`
+3. From `backend/` with the venv active:
+
+```powershell
+pip install -r requirements.txt
+python -m alembic upgrade head      # 0001 tables, 0002 indexes, 0003 view v_sales_denorm
+python scripts/seed_db.py           # masters from Excel, sales from clean CSV; safe to re-run
+```
+
+The seed prints: regions 4, states 12, distributors 24, brands 8, skus 23, sales 5,418,
+`SUM(net_value)` 60984552.24, returns 78. Running it again gives the same counts.
+
+### Run the API on Postgres
+`REPOSITORY` picks the data source: `file` (default, the CSV) or `postgres`.
+
+```powershell
+$env:REPOSITORY = "postgres"
+uvicorn app.main:app --reload
+```
+
+### Test against Postgres
+The Week 3 API tests run unchanged against either source; only the fixture setup in
+`tests/conftest.py` knows about Postgres. `tests/test_database.py` checks the seeded counts,
+the view, the CHECK constraint and the foreign keys (skipped if Postgres is not reachable).
+
+```powershell
+python -m pytest                                  # file mode
+$env:REPOSITORY = "postgres"; python -m pytest    # postgres mode
+```
+
+### Migrations
+```powershell
+python -m alembic current           # 0003 (head)
+python -m alembic downgrade base    # drop everything
+python -m alembic upgrade head      # rebuild
+```
+
+| Migration | What it does |
+|-----------|--------------|
+| `0001_initial_schema` | Six tables, primary/foreign keys, unique natural keys, returns CHECK |
+| `0002_add_indexes` | Indexes on `sales(invoice_date)`, `sales(distributor_id)`, `sales(sku_id)` |
+| `0003` (`v_sales_denorm`) | View joining sales to distributor, state, region, SKU and brand |
+
+Index evidence (EXPLAIN ANALYZE before/after): [`docs/week04-explain.md`](docs/week04-explain.md).
+View checks: [`docs/week04-view-checks.sql`](docs/week04-view-checks.sql).
+
+### Database settings (`.env`)
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `insights` / – / `insights_hub` | Login and database |
+| `POSTGRES_HOST` / `POSTGRES_PORT` | `localhost` / `5432` | Where Postgres runs |
+| `REPOSITORY` | `file` | `file` or `postgres` |
+
+## Frontend (Week 5)
+A Next.js app (TypeScript, Tailwind CSS) that shows the Sales API's data.
+Wireframes: [`docs/wireframes.md`](docs/wireframes.md).
+
+### Pages
+| Path | What it shows |
+|------|---------------|
+| `/` | Home |
+| `/sales` | Sales table with filters and pages of 50 rows |
+| `/dashboard`, `/login` | Placeholders |
+
+Every filter and the page number are kept in the URL, so reloading or sharing a link
+restores the same view, for example `/sales?region=West&is_return=false&page=2`.
+
+### Check and test the frontend
+From `frontend/`. The tests use a fake API, so the backend does not need to run.
+
+```powershell
+npm run format:check
+npm run lint
+npm run test
+npm run build
+```
+
+### Typed API client
+`lib/api-types.ts` is generated from `docs/openapi.json`; never edit it by hand.
+After the OpenAPI file changes, regenerate it from `frontend/` and commit it:
+
+```powershell
+npm run generate:api
+```
+
+### Configuration
+Set in `frontend/.env.local` (never committed; copy it from `.env.example`):
+
+| Variable | Example | Purpose |
+|----------|---------|---------|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Address of the Sales API |
+
+Restart `npm run dev` after changing it.
+
+### Frontend layout
+```
+frontend/
+  app/              pages: home, sales, dashboard, login
+  components/       AppShell, FilterBar, DateInput, DataTable, Pagination, SalesView
+  lib/api.ts        typed API client
+  lib/api-types.ts  types generated from docs/openapi.json
+  lib/salesFilters.ts  reads and writes the filters in the URL
+  warmup/           formatInr (Week 1)
 ```
 
 ## Branch Rules
