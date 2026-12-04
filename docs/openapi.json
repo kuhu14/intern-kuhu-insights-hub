@@ -417,6 +417,44 @@
               "title": "Group By"
             },
             "description": "Optional grouping for per-group totals"
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SortOrder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sort the groups by net_value (desc = largest first). Without it, groups are sorted by key",
+              "title": "Order"
+            },
+            "description": "Sort the groups by net_value (desc = largest first). Without it, groups are sorted by key"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Return only the first N groups (max 100)",
+              "title": "Limit"
+            },
+            "description": "Return only the first N groups (max 100)"
           }
         ],
         "responses": {
@@ -556,6 +594,196 @@
           }
         }
       }
+    },
+    "/kpis": {
+      "get": {
+        "tags": [
+          "kpis"
+        ],
+        "summary": "Dashboard KPIs",
+        "description": "Headline numbers for the dashboard tiles. Takes the same filters as /sales.",
+        "operationId": "get_kpis_kpis_get",
+        "parameters": [
+          {
+            "name": "region",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Region"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Region to filter by",
+              "title": "Region"
+            },
+            "description": "Region to filter by"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "State, e.g. Bihar",
+              "title": "State"
+            },
+            "description": "State, e.g. Bihar"
+          },
+          {
+            "name": "brand",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Brand, e.g. Navratna",
+              "title": "Brand"
+            },
+            "description": "Brand, e.g. Navratna"
+          },
+          {
+            "name": "sku_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "SKU code, e.g. EM-1003",
+              "title": "Sku Code"
+            },
+            "description": "SKU code, e.g. EM-1003"
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Channel"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sales channel",
+              "title": "Channel"
+            },
+            "description": "Sales channel"
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Start date (YYYY-MM-DD), inclusive",
+              "title": "Date From"
+            },
+            "description": "Start date (YYYY-MM-DD), inclusive"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "End date (YYYY-MM-DD), inclusive",
+              "title": "Date To"
+            },
+            "description": "End date (YYYY-MM-DD), inclusive"
+          },
+          {
+            "name": "is_return",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true = only returns, false = only sales",
+              "title": "Is Return"
+            },
+            "description": "true = only returns, false = only sales"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kpis"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -654,6 +882,56 @@
           "status"
         ],
         "title": "HealthResponse"
+      },
+      "Kpis": {
+        "properties": {
+          "net_sales": {
+            "type": "number",
+            "title": "Net Sales",
+            "description": "Total net value, returns included"
+          },
+          "quantity": {
+            "type": "number",
+            "title": "Quantity",
+            "description": "Total quantity, returns included"
+          },
+          "gross_sales": {
+            "type": "number",
+            "title": "Gross Sales",
+            "description": "Net value of the non-return rows"
+          },
+          "returns_value": {
+            "type": "number",
+            "title": "Returns Value",
+            "description": "Net value of the return rows, as a positive number"
+          },
+          "return_pct": {
+            "type": "number",
+            "title": "Return Pct",
+            "description": "returns_value / gross_sales x 100, 2 decimals (0 if no sales)"
+          },
+          "active_distributors": {
+            "type": "integer",
+            "title": "Active Distributors",
+            "description": "Distributors with at least one row"
+          },
+          "active_skus": {
+            "type": "integer",
+            "title": "Active Skus",
+            "description": "SKUs with at least one row"
+          }
+        },
+        "type": "object",
+        "required": [
+          "net_sales",
+          "quantity",
+          "gross_sales",
+          "returns_value",
+          "return_pct",
+          "active_distributors",
+          "active_skus"
+        ],
+        "title": "Kpis"
       },
       "Region": {
         "type": "string",
@@ -830,12 +1108,25 @@
         ],
         "title": "Sku"
       },
+      "SortOrder": {
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "title": "SortOrder"
+      },
       "SummaryGroup": {
         "properties": {
           "key": {
             "type": "string",
             "title": "Key",
             "description": "Group value, e.g. North or 2025-12"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Display name: the SKU name for group_by=sku, otherwise the key"
           },
           "net_value": {
             "type": "number",
@@ -853,6 +1144,7 @@
         "type": "object",
         "required": [
           "key",
+          "label",
           "net_value",
           "quantity",
           "row_count"

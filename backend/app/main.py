@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.errors import register_exception_handlers
 from app.repositories.factory import build_sales_repository
-from app.routers import health, master_data, sales
+from app.routers import health, kpis, master_data, sales
 
 
 @asynccontextmanager
@@ -37,3 +37,4 @@ register_exception_handlers(app)
 app.include_router(health.router)
 app.include_router(sales.router)
 app.include_router(master_data.router)
+app.include_router(kpis.router)
