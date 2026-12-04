@@ -24,3 +24,7 @@ coverage/
 Thumbs.db
 
 data_pipeline/output/*.db
+
+# Mentor answer key (mentor pack only): never commit
+week06_dashboard.pdf
+week06_dashboard.xlsx
