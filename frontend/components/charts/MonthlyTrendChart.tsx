@@ -1,0 +1,114 @@
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceDot,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { ChartCard } from "@/components/charts/ChartCard";
+import { api, type SalesSummary } from "@/lib/api";
+import {
+  AXIS_TEXT_COLOR,
+  GRID_COLOR,
+  SERIES_COLOR,
+  SURFACE_COLOR,
+} from "@/lib/chartColors";
+import {
+  toDashboardSearch,
+  type DashboardFilters,
+} from "@/lib/dashboardFilters";
+import {
+  formatMonth,
+  formatRupees,
+  formatRupeesAxis,
+  formatRupeesShort,
+} from "@/lib/format";
+import { useApiData } from "@/lib/useApiData";
+
+export const MONTHLY_TREND_TITLE = "How have net sales changed month by month?";
+
+export type MonthPoint = { month: string; netSales: number };
+
+/** One point per month, oldest first (the API sorts months by key). */
+export function toMonthPoints(summary: SalesSummary): MonthPoint[] {
+  return (summary.groups ?? []).map((group) => ({
+    month: formatMonth(group.key),
+    netSales: group.net_value,
+  }));
+}
+
+export function MonthlyTrendChart({ filters }: { filters: DashboardFilters }) {
+  const { state, retry } = useApiData(toDashboardSearch(filters), (signal) =>
+    api.salesSummary({ ...filters, group_by: "month" }, signal),
+  );
+  return (
+    <ChartCard title={MONTHLY_TREND_TITLE} state={state} onRetry={retry}>
+      {(summary) => <MonthlyTrendPlot points={toMonthPoints(summary)} />}
+    </ChartCard>
+  );
+}
+
+function MonthlyTrendPlot({ points }: { points: MonthPoint[] }) {
+  // Label only the highest month, so the peak is easy to find.
+  const peak = points.reduce<MonthPoint | null>(
+    (best, point) => (best && best.netSales >= point.netSales ? best : point),
+    null,
+  );
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart data={points} margin={{ top: 24, right: 16, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke={GRID_COLOR} />
+        <XAxis
+          dataKey="month"
+          tick={{ fill: AXIS_TEXT_COLOR, fontSize: 12 }}
+          tickLine={false}
+          axisLine={{ stroke: GRID_COLOR }}
+          minTickGap={16}
+          // Always show the first and last month; ticks between may be skipped.
+          interval="preserveStartEnd"
+        />
+        <YAxis
+          tickFormatter={formatRupeesAxis}
+          tick={{ fill: AXIS_TEXT_COLOR, fontSize: 12 }}
+          tickLine={false}
+          axisLine={false}
+          width={64}
+        />
+        <Tooltip
+          formatter={(value) => [formatRupees(Number(value)), "Net sales"]}
+        />
+        <Line
+          type="monotone"
+          dataKey="netSales"
+          name="Net sales"
+          stroke={SERIES_COLOR}
+          strokeWidth={2}
+          dot={{
+            r: 4,
+            fill: SERIES_COLOR,
+            stroke: SURFACE_COLOR,
+            strokeWidth: 2,
+          }}
+          activeDot={{ r: 6, stroke: SURFACE_COLOR, strokeWidth: 2 }}
+          isAnimationActive={false}
+        />
+        {peak && (
+          <ReferenceDot
+            x={peak.month}
+            y={peak.netSales}
+            r={0}
+            label={{
+              value: `Highest: ${formatRupeesShort(peak.netSales)}`,
+              position: "top",
+              fill: "#0f172a",
+              fontSize: 12,
+            }}
+          />
+        )}
+      </LineChart>
+    </ResponsiveContainer>
+  );
+}

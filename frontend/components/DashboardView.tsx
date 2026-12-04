@@ -2,6 +2,10 @@
 
 import { useSearchParams } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
+import {
+  DashboardCharts,
+  DashboardChartsFallback,
+} from "@/components/charts/DashboardCharts";
 import { FilterBar } from "@/components/FilterBar";
 import { KpiTileGrid, KpiTiles } from "@/components/KpiTiles";
 import {
@@ -30,13 +34,6 @@ function clearFilters() {
   pushFilters({});
 }
 
-const CHARTS = [
-  "How have net sales changed month by month?",
-  "Which region has the highest net sales?",
-  "Which 10 SKUs have the highest net sales?",
-  "What share of net sales does each brand have?",
-];
-
 type DashboardViewProps = {
   /** Brand names for the Brand filter, loaded on the server. */
   brands: readonly string[];
@@ -60,6 +57,7 @@ export function DashboardView({ brands }: DashboardViewProps) {
       }
       status={describeFilters(filters)}
       tiles={<KpiTiles filters={filters} />}
+      charts={<DashboardCharts filters={filters} brands={brands} />}
     />
   );
 }
@@ -81,6 +79,7 @@ export function DashboardViewFallback() {
       }
       status="Loading dashboard..."
       tiles={<KpiTileGrid state={{ status: "loading" }} onRetry={doNothing} />}
+      charts={<DashboardChartsFallback />}
     />
   );
 }
@@ -89,13 +88,19 @@ type DashboardLayoutProps = {
   filterBar: ReactNode;
   status: string;
   tiles: ReactNode;
+  charts: ReactNode;
 };
 
 /**
  * The page layout. Every box has a fixed height, so nothing moves when the
  * widgets fill in.
  */
-function DashboardLayout({ filterBar, status, tiles }: DashboardLayoutProps) {
+function DashboardLayout({
+  filterBar,
+  status,
+  tiles,
+  charts,
+}: DashboardLayoutProps) {
   return (
     <div className="mt-4 flex flex-col gap-4">
       {filterBar}
@@ -106,17 +111,7 @@ function DashboardLayout({ filterBar, status, tiles }: DashboardLayoutProps) {
 
       {tiles}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {CHARTS.map((title) => (
-          <section
-            key={title}
-            aria-label={title}
-            className="h-96 rounded border border-slate-200 bg-white p-4"
-          >
-            <h2 className="font-semibold">{title}</h2>
-          </section>
-        ))}
-      </div>
+      {charts}
     </div>
   );
 }

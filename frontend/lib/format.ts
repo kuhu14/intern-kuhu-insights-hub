@@ -31,3 +31,37 @@ export function formatCount(value: number): string {
 export function formatPercent(value: number): string {
   return `${value.toFixed(2)}%`;
 }
+
+/**
+ * A rupee amount for a chart axis: short and without trailing zeros,
+ * e.g. 4000000 -> "₹40 L", 15000000 -> "₹1.5 Cr", 50000 -> "₹50,000".
+ */
+export function formatRupeesAxis(amount: number): string {
+  const sign = amount < 0 ? "-" : "";
+  const size = Math.abs(amount);
+  const trim = (value: number) => String(Number(value.toFixed(2)));
+  if (size >= CRORE) return `${sign}₹${trim(size / CRORE)} Cr`;
+  if (size >= LAKH) return `${sign}₹${trim(size / LAKH)} L`;
+  return `${sign}₹${formatCount(size)}`;
+}
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** A YYYY-MM month key as a label, e.g. "2026-06" -> "Jun 2026". */
+export function formatMonth(key: string): string {
+  const [year, month] = key.split("-");
+  return `${MONTH_NAMES[Number(month) - 1] ?? month} ${year}`;
+}
