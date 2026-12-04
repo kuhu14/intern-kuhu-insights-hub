@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 import { FilterBar } from "@/components/FilterBar";
+import { KpiTileGrid, KpiTiles } from "@/components/KpiTiles";
 import {
   describeFilters,
   parseDashboardFilters,
@@ -28,8 +29,6 @@ function changeFilters(changes: DashboardFilters) {
 function clearFilters() {
   pushFilters({});
 }
-
-const TILES = ["Net sales", "Quantity", "Return %", "Active distributors"];
 
 const CHARTS = [
   "How have net sales changed month by month?",
@@ -60,6 +59,7 @@ export function DashboardView({ brands }: DashboardViewProps) {
         />
       }
       status={describeFilters(filters)}
+      tiles={<KpiTiles filters={filters} />}
     />
   );
 }
@@ -80,6 +80,7 @@ export function DashboardViewFallback() {
         />
       }
       status="Loading dashboard..."
+      tiles={<KpiTileGrid state={{ status: "loading" }} onRetry={doNothing} />}
     />
   );
 }
@@ -87,13 +88,14 @@ export function DashboardViewFallback() {
 type DashboardLayoutProps = {
   filterBar: ReactNode;
   status: string;
+  tiles: ReactNode;
 };
 
 /**
  * The page layout. Every box has a fixed height, so nothing moves when the
  * widgets fill in.
  */
-function DashboardLayout({ filterBar, status }: DashboardLayoutProps) {
+function DashboardLayout({ filterBar, status, tiles }: DashboardLayoutProps) {
   return (
     <div className="mt-4 flex flex-col gap-4">
       {filterBar}
@@ -102,21 +104,7 @@ function DashboardLayout({ filterBar, status }: DashboardLayoutProps) {
         {status}
       </p>
 
-      <section aria-labelledby="kpi-heading">
-        <h2 id="kpi-heading" className="sr-only">
-          Key figures
-        </h2>
-        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {TILES.map((title) => (
-            <li
-              key={title}
-              className="h-28 rounded border border-slate-200 bg-white p-4"
-            >
-              <p className="text-sm font-medium text-slate-700">{title}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {tiles}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {CHARTS.map((title) => (

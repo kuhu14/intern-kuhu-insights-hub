@@ -10,6 +10,7 @@ export type SalesPage = Schemas["SalesPage"];
 export type SalesSummary = Schemas["SalesSummary"];
 export type Sku = Schemas["Sku"];
 export type Distributor = Schemas["Distributor"];
+export type Kpis = Schemas["Kpis"];
 
 type Path = keyof paths;
 type Query<P extends Path> = paths[P]["get"]["parameters"]["query"];
@@ -18,6 +19,7 @@ type Body<P extends Path> =
 
 export type SalesQuery = NonNullable<Query<"/sales">>;
 export type SummaryQuery = NonNullable<Query<"/sales/summary">>;
+export type KpisQuery = NonNullable<Query<"/kpis">>;
 
 /** A failed API call. `status` is 0 when the API could not be reached. */
 export class ApiError extends Error {
@@ -107,6 +109,8 @@ export const api = {
     get("/sales", query, signal),
   salesSummary: (query?: SummaryQuery, signal?: AbortSignal) =>
     get("/sales/summary", query, signal),
+  kpis: (query?: KpisQuery, signal?: AbortSignal) =>
+    get("/kpis", query, signal),
   regions: (signal?: AbortSignal) => get("/regions", undefined, signal),
   brands: (signal?: AbortSignal) => get("/brands", undefined, signal),
   skus: (signal?: AbortSignal) => get("/skus", undefined, signal),
