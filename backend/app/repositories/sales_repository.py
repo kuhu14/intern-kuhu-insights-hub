@@ -15,6 +15,9 @@ GROUP_COLUMNS: dict[str, str] = {
     "month": "month",
 }
 
+# Groups whose display label is another column (all other groups use the key).
+LABEL_COLUMNS: dict[str, str] = {"sku": "sku_name"}
+
 
 @dataclass(frozen=True)
 class SalesFilters:
@@ -75,9 +78,17 @@ class SalesRepository:
         return page_df.to_dict(orient="records"), total
 
     def aggregate(
-        self, filters: SalesFilters, group_by: str | None = None
+        self,
+        filters: SalesFilters,
+        group_by: str | None = None,
+        order: str | None = None,
+        limit: int | None = None,
     ) -> dict[str, Any]:
-        """Return overall totals, plus per-group totals when group_by is given."""
+        """Return overall totals, plus per-group totals when group_by is given.
+
+        Groups are sorted by key, or by net_value when order is "asc" or "desc".
+        limit keeps only the first N groups after sorting.
+        """
         matched = self._apply_filters(filters)
         result: dict[str, Any] = {
             "net_value": round(float(matched["net_value"].sum()), 2),
@@ -88,18 +99,28 @@ class SalesRepository:
 
         if group_by is not None:
             column = GROUP_COLUMNS[group_by]
+            label_column = LABEL_COLUMNS.get(group_by, column)
             grouped = (
                 matched.groupby(column)
                 .agg(
+                    label=(label_column, "first"),
                     net_value=("net_value", "sum"),
                     quantity=("qty", "sum"),
                     row_count=("invoice_no", "count"),
                 )
                 .sort_index()
             )
+            if order is not None:
+                # A stable sort keeps equal values in key order.
+                grouped = grouped.sort_values(
+                    "net_value", ascending=order == "asc", kind="stable"
+                )
+            if limit is not None:
+                grouped = grouped.head(limit)
             result["groups"] = [
                 {
                     "key": str(key),
+                    "label": str(row.label),
                     "net_value": round(float(row.net_value), 2),
                     "quantity": float(row.quantity),
                     "row_count": int(row.row_count),
@@ -108,6 +129,22 @@ class SalesRepository:
             ]
 
         return result
+
+    def kpis(self, filters: SalesFilters) -> dict[str, Any]:
+        """Return the dashboard's headline numbers for the filtered rows."""
+        matched = self._apply_filters(filters)
+        returns = matched["is_return"]
+        return {
+            "net_sales": round(float(matched["net_value"].sum()), 2),
+            "quantity": float(matched["qty"].sum()),
+            "gross_sales": round(float(matched.loc[~returns, "net_value"].sum()), 2),
+            # Return rows have negative net values; report them as a positive number.
+            "returns_value": round(
+                abs(float(matched.loc[returns, "net_value"].sum())), 2
+            ),
+            "active_distributors": int(matched["dist_code"].nunique()),
+            "active_skus": int(matched["sku_code"].nunique()),
+        }
 
     def sku_exists(self, sku_code: str) -> bool:
         return bool((self._df["sku_code"] == sku_code).any())

@@ -15,8 +15,14 @@ class SalesRepositoryProtocol(Protocol):
     ) -> tuple[list[dict[str, Any]], int]: ...
 
     def aggregate(
-        self, filters: SalesFilters, group_by: str | None = None
+        self,
+        filters: SalesFilters,
+        group_by: str | None = None,
+        order: str | None = None,
+        limit: int | None = None,
     ) -> dict[str, Any]: ...
+
+    def kpis(self, filters: SalesFilters) -> dict[str, Any]: ...
 
     def sku_exists(self, sku_code: str) -> bool: ...
 

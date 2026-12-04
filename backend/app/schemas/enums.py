@@ -21,3 +21,8 @@ class GroupBy(StrEnum):
     SKU = "sku"
     CHANNEL = "channel"
     MONTH = "month"
+
+
+class SortOrder(StrEnum):
+    ASC = "asc"
+    DESC = "desc"
