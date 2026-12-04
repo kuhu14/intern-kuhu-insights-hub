@@ -56,10 +56,12 @@ export function ChartCard<T>({
         </h2>
         {/* The button always takes its space, so the title wraps the same
             way and the chart does not move when the data arrives. Until
-            there is data it is invisible, which also hides it from the
-            keyboard and screen readers. */}
+            there is data it is invisible, disabled and hidden from screen
+            readers (without relying on the CSS alone). */}
         <button
           type="button"
+          disabled={data === null}
+          aria-hidden={data === null}
           className={`h-8 shrink-0 rounded border border-slate-500 bg-white px-3 text-sm font-medium hover:bg-slate-100 ${data === null ? "invisible" : ""}`}
           onClick={() => setShowTable(!showTable)}
         >
