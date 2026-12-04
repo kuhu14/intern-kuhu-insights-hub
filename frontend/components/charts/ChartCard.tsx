@@ -54,15 +54,17 @@ export function ChartCard<T>({
         <h2 id={headingId} className="font-semibold">
           {title}
         </h2>
-        {data !== null && (
-          <button
-            type="button"
-            className="h-8 shrink-0 rounded border border-slate-500 bg-white px-3 text-sm font-medium hover:bg-slate-100"
-            onClick={() => setShowTable(!showTable)}
-          >
-            {showTable ? "View as chart" : "View as table"}
-          </button>
-        )}
+        {/* The button always takes its space, so the title wraps the same
+            way and the chart does not move when the data arrives. Until
+            there is data it is invisible, which also hides it from the
+            keyboard and screen readers. */}
+        <button
+          type="button"
+          className={`h-8 shrink-0 rounded border border-slate-500 bg-white px-3 text-sm font-medium hover:bg-slate-100 ${data === null ? "invisible" : ""}`}
+          onClick={() => setShowTable(!showTable)}
+        >
+          {showTable ? "View as chart" : "View as table"}
+        </button>
       </div>
 
       <div className="mt-3 min-h-0 flex-1">
