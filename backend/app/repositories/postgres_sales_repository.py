@@ -71,6 +71,9 @@ GROUP_EXPRESSIONS: dict[str, ColumnElement[Any]] = {
     "month": func.to_char(v_sales.c.invoice_date, "YYYY-MM"),
 }
 
+# Groups whose display label is another column (all other groups use the key).
+LABEL_EXPRESSIONS: dict[str, ColumnElement[Any]] = {"sku": v_sales.c.sku_name}
+
 
 def _sorted(expression: ColumnElement[Any]) -> ColumnElement[Any]:
     # COLLATE "C" sorts by plain character codes, like Python's sorted(), so the
@@ -130,9 +133,17 @@ class PostgresSalesRepository:
         return items, total
 
     def aggregate(
-        self, filters: SalesFilters, group_by: str | None = None
+        self,
+        filters: SalesFilters,
+        group_by: str | None = None,
+        order: str | None = None,
+        limit: int | None = None,
     ) -> dict[str, Any]:
-        """Return overall totals, plus per-group totals when group_by is given."""
+        """Return overall totals, plus per-group totals when group_by is given.
+
+        Groups are sorted by key, or by net_value when order is "asc" or "desc".
+        limit keeps only the first N groups after sorting.
+        """
         measures = [
             func.coalesce(func.sum(v_sales.c.net_value), 0).label("net_value"),
             func.coalesce(func.sum(v_sales.c.qty), 0).label("quantity"),
@@ -151,14 +162,28 @@ class PostgresSalesRepository:
 
             if group_by is not None:
                 key = GROUP_EXPRESSIONS[group_by].label("key")
+                # Every row in a group has the same label, so min() just picks it.
+                label = func.min(
+                    LABEL_EXPRESSIONS.get(group_by, GROUP_EXPRESSIONS[group_by])
+                ).label("label")
+                net_value = measures[0]
+                sort_keys = [_sorted(key)]
+                if order == "desc":
+                    sort_keys.insert(0, net_value.desc())
+                elif order == "asc":
+                    sort_keys.insert(0, net_value.asc())
                 groups_query = (
-                    self._where(select(key, *measures).select_from(v_sales), filters)
+                    self._where(
+                        select(key, label, *measures).select_from(v_sales), filters
+                    )
                     .group_by(key)
-                    .order_by(_sorted(key))
+                    .order_by(*sort_keys)
+                    .limit(limit)
                 )
                 result["groups"] = [
                     {
                         "key": str(row.key),
+                        "label": str(row.label),
                         "net_value": round(float(row.net_value), 2),
                         "quantity": float(row.quantity),
                         "row_count": row.row_count,
@@ -167,6 +192,36 @@ class PostgresSalesRepository:
                 ]
 
         return result
+
+    def kpis(self, filters: SalesFilters) -> dict[str, Any]:
+        """Return the dashboard's headline numbers for the filtered rows."""
+        net_value = v_sales.c.net_value
+        query = self._where(
+            select(
+                func.coalesce(func.sum(net_value), 0).label("net_sales"),
+                func.coalesce(func.sum(v_sales.c.qty), 0).label("quantity"),
+                func.coalesce(
+                    func.sum(net_value).filter(v_sales.c.is_return.is_(False)), 0
+                ).label("gross_sales"),
+                func.coalesce(
+                    func.sum(net_value).filter(v_sales.c.is_return.is_(True)), 0
+                ).label("returns_value"),
+                func.count(v_sales.c.dist_code.distinct()).label("active_distributors"),
+                func.count(v_sales.c.sku_code.distinct()).label("active_skus"),
+            ).select_from(v_sales),
+            filters,
+        )
+        with self._engine.connect() as conn:
+            row = conn.execute(query).one()
+        return {
+            "net_sales": round(float(row.net_sales), 2),
+            "quantity": float(row.quantity),
+            "gross_sales": round(float(row.gross_sales), 2),
+            # Return rows have negative net values; report them as a positive number.
+            "returns_value": round(abs(float(row.returns_value)), 2),
+            "active_distributors": row.active_distributors,
+            "active_skus": row.active_skus,
+        }
 
     def sku_exists(self, sku_code: str) -> bool:
         query = select(literal(True)).where(Sku.sku_code == sku_code)

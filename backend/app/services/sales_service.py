@@ -44,7 +44,19 @@ class SalesService:
 
     def summarize(self, params: SalesSummaryParams) -> dict[str, Any]:
         self._check_sku(params.sku_code)
-        return self._repository.aggregate(to_filters(params), group_by=params.group_by)
+        return self._repository.aggregate(
+            to_filters(params),
+            group_by=params.group_by,
+            order=params.order,
+            limit=params.limit,
+        )
+
+    def kpis(self, params: SalesFilterParams) -> dict[str, Any]:
+        self._check_sku(params.sku_code)
+        totals = self._repository.kpis(to_filters(params))
+        gross = totals["gross_sales"]
+        return_pct = totals["returns_value"] / gross * 100 if gross > 0 else 0.0
+        return {**totals, "return_pct": round(return_pct, 2)}
 
     def regions(self) -> list[str]:
         return self._repository.regions()
