@@ -8,7 +8,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChartCard } from "@/components/charts/ChartCard";
+import {
+  ChartCard,
+  hasNoSales,
+  type ChartTable,
+} from "@/components/charts/ChartCard";
 import { api, type SalesSummary } from "@/lib/api";
 import {
   AXIS_TEXT_COLOR,
@@ -40,12 +44,29 @@ export function toMonthPoints(summary: SalesSummary): MonthPoint[] {
   }));
 }
 
+/** The table view: one row per month. */
+export function toMonthTable(summary: SalesSummary): ChartTable {
+  return {
+    columns: ["Month", "Net sales (₹)"],
+    rows: (summary.groups ?? []).map((group) => [
+      formatMonth(group.key),
+      formatRupees(group.net_value),
+    ]),
+  };
+}
+
 export function MonthlyTrendChart({ filters }: { filters: DashboardFilters }) {
   const { state, retry } = useApiData(toDashboardSearch(filters), (signal) =>
     api.salesSummary({ ...filters, group_by: "month" }, signal),
   );
   return (
-    <ChartCard title={MONTHLY_TREND_TITLE} state={state} onRetry={retry}>
+    <ChartCard
+      title={MONTHLY_TREND_TITLE}
+      state={state}
+      onRetry={retry}
+      isEmpty={hasNoSales}
+      toTable={toMonthTable}
+    >
       {(summary) => <MonthlyTrendPlot points={toMonthPoints(summary)} />}
     </ChartCard>
   );
@@ -69,13 +90,28 @@ function MonthlyTrendPlot({ points }: { points: MonthPoint[] }) {
           minTickGap={16}
           // Always show the first and last month; ticks between may be skipped.
           interval="preserveStartEnd"
+          height={44}
+          label={{
+            value: "Month",
+            position: "insideBottom",
+            fill: AXIS_TEXT_COLOR,
+            fontSize: 12,
+          }}
         />
         <YAxis
           tickFormatter={formatRupeesAxis}
           tick={{ fill: AXIS_TEXT_COLOR, fontSize: 12 }}
           tickLine={false}
           axisLine={false}
-          width={64}
+          width={80}
+          label={{
+            value: "Net sales (₹)",
+            angle: -90,
+            position: "insideLeft",
+            style: { textAnchor: "middle" },
+            fill: AXIS_TEXT_COLOR,
+            fontSize: 12,
+          }}
         />
         <Tooltip
           formatter={(value) => [formatRupees(Number(value)), "Net sales"]}

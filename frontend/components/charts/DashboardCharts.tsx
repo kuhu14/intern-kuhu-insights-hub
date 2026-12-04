@@ -48,6 +48,8 @@ export function DashboardChartsFallback() {
           title={title}
           state={{ status: "loading" }}
           onRetry={doNothing}
+          isEmpty={() => true}
+          toTable={() => ({ columns: [], rows: [] })}
         >
           {() => null}
         </ChartCard>

@@ -9,7 +9,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChartCard } from "@/components/charts/ChartCard";
+import {
+  ChartCard,
+  hasNoSales,
+  type ChartTable,
+} from "@/components/charts/ChartCard";
 import { api, type SalesSummary } from "@/lib/api";
 import { AXIS_TEXT_COLOR, GRID_COLOR, SERIES_COLOR } from "@/lib/chartColors";
 import {
@@ -25,8 +29,11 @@ import { useApiData } from "@/lib/useApiData";
 
 export const TOP_SKUS_TITLE = "Which 10 SKUs have the highest net sales?";
 
-/** Width of the SKU names column; longer names wrap onto a second line. */
-const NAME_WIDTH = 150;
+/**
+ * Width of the SKU names column. Longer names wrap onto a second line; past
+ * two lines they end in "…" (the tooltip and table show the full name).
+ */
+const NAME_WIDTH = 170;
 
 export type SkuBar = { sku: string; netSales: number };
 
@@ -38,6 +45,17 @@ export function toSkuBars(summary: SalesSummary): SkuBar[] {
   }));
 }
 
+/** The table view: the 10 SKUs, highest first. */
+export function toSkuTable(summary: SalesSummary): ChartTable {
+  return {
+    columns: ["SKU", "Net sales (₹)"],
+    rows: toSkuBars(summary).map((bar) => [
+      bar.sku,
+      formatRupees(bar.netSales),
+    ]),
+  };
+}
+
 export function TopSkusChart({ filters }: { filters: DashboardFilters }) {
   const { state, retry } = useApiData(toDashboardSearch(filters), (signal) =>
     api.salesSummary(
@@ -46,7 +64,13 @@ export function TopSkusChart({ filters }: { filters: DashboardFilters }) {
     ),
   );
   return (
-    <ChartCard title={TOP_SKUS_TITLE} state={state} onRetry={retry}>
+    <ChartCard
+      title={TOP_SKUS_TITLE}
+      state={state}
+      onRetry={retry}
+      isEmpty={hasNoSales}
+      toTable={toSkuTable}
+    >
       {(summary) => <TopSkusPlot bars={toSkuBars(summary)} />}
     </ChartCard>
   );
@@ -58,7 +82,7 @@ function TopSkusPlot({ bars }: { bars: SkuBar[] }) {
       <BarChart
         data={bars}
         layout="vertical"
-        margin={{ top: 0, right: 64, bottom: 0, left: 0 }}
+        margin={{ top: 20, right: 64, bottom: 0, left: 0 }}
       >
         <CartesianGrid horizontal={false} stroke={GRID_COLOR} />
         <XAxis
@@ -68,6 +92,13 @@ function TopSkusPlot({ bars }: { bars: SkuBar[] }) {
           tickLine={false}
           axisLine={false}
           tickCount={4}
+          height={44}
+          label={{
+            value: "Net sales (₹)",
+            position: "insideBottom",
+            fill: AXIS_TEXT_COLOR,
+            fontSize: 12,
+          }}
         />
         <YAxis
           type="category"
@@ -76,6 +107,13 @@ function TopSkusPlot({ bars }: { bars: SkuBar[] }) {
           tickLine={false}
           axisLine={{ stroke: GRID_COLOR }}
           interval={0}
+          label={{
+            value: "SKU",
+            position: "top",
+            offset: 8,
+            fill: AXIS_TEXT_COLOR,
+            fontSize: 12,
+          }}
           tick={({ x, y, payload }) => (
             <Text
               x={Number(x) - 6}
@@ -83,6 +121,7 @@ function TopSkusPlot({ bars }: { bars: SkuBar[] }) {
               width={NAME_WIDTH - 12}
               textAnchor="end"
               verticalAnchor="middle"
+              maxLines={2}
               fill={AXIS_TEXT_COLOR}
               fontSize={12}
             >

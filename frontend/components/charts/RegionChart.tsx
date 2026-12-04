@@ -9,7 +9,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChartCard } from "@/components/charts/ChartCard";
+import {
+  ChartCard,
+  hasNoSales,
+  type ChartTable,
+} from "@/components/charts/ChartCard";
 import { api, type SalesSummary } from "@/lib/api";
 import { AXIS_TEXT_COLOR, GRID_COLOR, SERIES_COLOR } from "@/lib/chartColors";
 import {
@@ -35,12 +39,29 @@ export function toRegionBars(summary: SalesSummary): RegionBar[] {
   }));
 }
 
+/** The table view: one row per region, highest first. */
+export function toRegionTable(summary: SalesSummary): ChartTable {
+  return {
+    columns: ["Region", "Net sales (₹)"],
+    rows: toRegionBars(summary).map((bar) => [
+      bar.region,
+      formatRupees(bar.netSales),
+    ]),
+  };
+}
+
 export function RegionChart({ filters }: { filters: DashboardFilters }) {
   const { state, retry } = useApiData(toDashboardSearch(filters), (signal) =>
     api.salesSummary({ ...filters, group_by: "region", order: "desc" }, signal),
   );
   return (
-    <ChartCard title={REGION_TITLE} state={state} onRetry={retry}>
+    <ChartCard
+      title={REGION_TITLE}
+      state={state}
+      onRetry={retry}
+      isEmpty={hasNoSales}
+      toTable={toRegionTable}
+    >
       {(summary) => <RegionPlot bars={toRegionBars(summary)} />}
     </ChartCard>
   );
@@ -56,13 +77,28 @@ function RegionPlot({ bars }: { bars: RegionBar[] }) {
           tick={{ fill: AXIS_TEXT_COLOR, fontSize: 12 }}
           tickLine={false}
           axisLine={{ stroke: GRID_COLOR }}
+          height={44}
+          label={{
+            value: "Region",
+            position: "insideBottom",
+            fill: AXIS_TEXT_COLOR,
+            fontSize: 12,
+          }}
         />
         <YAxis
           tickFormatter={formatRupeesAxis}
           tick={{ fill: AXIS_TEXT_COLOR, fontSize: 12 }}
           tickLine={false}
           axisLine={false}
-          width={64}
+          width={80}
+          label={{
+            value: "Net sales (₹)",
+            angle: -90,
+            position: "insideLeft",
+            style: { textAnchor: "middle" },
+            fill: AXIS_TEXT_COLOR,
+            fontSize: 12,
+          }}
         />
         <Tooltip
           cursor={{ fill: "#f1f5f9" }}

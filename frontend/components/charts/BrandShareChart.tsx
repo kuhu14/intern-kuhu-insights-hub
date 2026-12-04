@@ -6,9 +6,19 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChartCard } from "@/components/charts/ChartCard";
+import {
+  ChartCard,
+  hasNoSales,
+  type ChartTable,
+} from "@/components/charts/ChartCard";
 import { api, type SalesSummary } from "@/lib/api";
-import { BRAND_PALETTE, brandSlot, SURFACE_COLOR } from "@/lib/chartColors";
+import {
+  AXIS_TEXT_COLOR,
+  BRAND_PALETTE,
+  brandSlot,
+  GRID_COLOR,
+  SURFACE_COLOR,
+} from "@/lib/chartColors";
 import {
   toDashboardSearch,
   type DashboardFilters,
@@ -52,6 +62,18 @@ export function toBrandShares(
   });
 }
 
+/** The table view: one row per brand, largest share first. */
+export function toBrandTable(summary: SalesSummary): ChartTable {
+  return {
+    columns: ["Brand", "Share", "Net sales (₹)"],
+    rows: toBrandShares(summary, []).map((share) => [
+      share.brand,
+      `${share.share.toFixed(2)}%`,
+      formatRupees(share.netSales),
+    ]),
+  };
+}
+
 type BrandShareChartProps = {
   filters: DashboardFilters;
   /** The full brand list, so each brand keeps its colour under any filter. */
@@ -63,7 +85,13 @@ export function BrandShareChart({ filters, brands }: BrandShareChartProps) {
     api.salesSummary({ ...filters, group_by: "brand", order: "desc" }, signal),
   );
   return (
-    <ChartCard title={BRAND_SHARE_TITLE} state={state} onRetry={retry}>
+    <ChartCard
+      title={BRAND_SHARE_TITLE}
+      state={state}
+      onRetry={retry}
+      isEmpty={hasNoSales}
+      toTable={toBrandTable}
+    >
       {(summary) => <BrandSharePlot shares={toBrandShares(summary, brands)} />}
     </ChartCard>
   );
@@ -77,14 +105,29 @@ function BrandSharePlot({ shares }: { shares: BrandShare[] }) {
 
   return (
     <div className="flex h-full flex-col gap-3">
-      <div className="h-12 shrink-0">
+      <div className="h-20 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={[row]}
             layout="vertical"
-            margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
+            margin={{ top: 0, right: 16, bottom: 0, left: 16 }}
           >
-            <XAxis type="number" domain={[0, 100]} hide />
+            <XAxis
+              type="number"
+              domain={[0, 100]}
+              ticks={[0, 25, 50, 75, 100]}
+              tickFormatter={(value) => `${value}%`}
+              tick={{ fill: AXIS_TEXT_COLOR, fontSize: 12 }}
+              tickLine={false}
+              axisLine={{ stroke: GRID_COLOR }}
+              height={44}
+              label={{
+                value: "Share of net sales (%)",
+                position: "insideBottom",
+                fill: AXIS_TEXT_COLOR,
+                fontSize: 12,
+              }}
+            />
             <YAxis type="category" hide />
             <Tooltip
               cursor={false}
@@ -115,7 +158,7 @@ function BrandSharePlot({ shares }: { shares: BrandShare[] }) {
         {shares.map((share) => (
           <li
             key={share.brand}
-            className="flex items-center gap-2 border-b border-slate-100 py-1 last:border-0"
+            className="flex items-center gap-2 border-b border-slate-100 py-0.5 last:border-0"
           >
             <span
               aria-hidden="true"
