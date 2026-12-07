@@ -148,6 +148,40 @@ describe("SalesView", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("sorts all rows by a column, from page 1, and keeps it in the URL", async () => {
+    renderAt("/sales?region=West&page=3");
+    await screen.findByText("Page 3 of 28");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Net value (₹)" }),
+    );
+
+    expect(
+      await screen.findByText("1,359 rows, sorted by net value, largest first"),
+    ).toBeInTheDocument();
+    expect(window.location.search).toBe(
+      "?region=West&sort_by=net_value&order=desc",
+    );
+    // The API sorts every matching row, then sends page 1.
+    const request = salesRequests.at(-1);
+    expect(request?.get("sort_by")).toBe("net_value");
+    expect(request?.get("order")).toBe("desc");
+    expect(request?.get("page")).toBe("1");
+
+    // A second click flips the direction; a filter change keeps the sort.
+    await userEvent.click(
+      screen.getByRole("button", { name: "Net value (₹)" }),
+    );
+    await screen.findByText("1,359 rows, sorted by net value, smallest first");
+    await userEvent.selectOptions(screen.getByLabelText("Region"), "");
+    expect(
+      await screen.findByText(
+        "5,418 rows, sorted by net value, smallest first",
+      ),
+    ).toBeInTheDocument();
+    expect(window.location.search).toBe("?sort_by=net_value&order=asc");
+  });
+
   it("shows an error, and Retry works once the API is back", async () => {
     apiIsDown = true;
     renderAt("/sales");

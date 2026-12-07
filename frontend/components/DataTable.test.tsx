@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { SaleItem } from "@/lib/api";
-import { PAGE_SIZE } from "@/lib/salesFilters";
+import { DEFAULT_SORT, PAGE_SIZE, type SalesSort } from "@/lib/salesFilters";
 import { DataTable, type TableState } from "./DataTable";
 
 const SALE: SaleItem = {
@@ -21,11 +21,20 @@ const SALE: SaleItem = {
   is_return: false,
 };
 
-function renderTable(state: TableState) {
+function renderTable(state: TableState, sort: SalesSort = DEFAULT_SORT) {
   const onRetry = vi.fn();
   const onClear = vi.fn();
-  render(<DataTable state={state} onRetry={onRetry} onClear={onClear} />);
-  return { onRetry, onClear };
+  const onSort = vi.fn();
+  render(
+    <DataTable
+      state={state}
+      sort={sort}
+      onSort={onSort}
+      onRetry={onRetry}
+      onClear={onClear}
+    />,
+  );
+  return { onRetry, onClear, onSort };
 }
 
 describe("DataTable", () => {
@@ -62,6 +71,29 @@ describe("DataTable", () => {
     for (const header of headers) {
       expect(header).toHaveAttribute("scope", "col");
     }
+  });
+
+  it("sorts when a column header is clicked", async () => {
+    const { onSort } = renderTable({ status: "ready", items: [SALE] });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Net value (₹)" }),
+    );
+    expect(onSort).toHaveBeenCalledWith("net_value");
+  });
+
+  it("marks only the sorted column, with its direction", () => {
+    renderTable(
+      { status: "ready", items: [SALE] },
+      { by: "net_value", order: "desc" },
+    );
+
+    const sorted = screen
+      .getAllByRole("columnheader")
+      .filter((header) => header.hasAttribute("aria-sort"));
+    expect(sorted).toHaveLength(1);
+    expect(sorted[0]).toHaveTextContent("Net value (₹)");
+    expect(sorted[0]).toHaveAttribute("aria-sort", "descending");
   });
 
   it("shows skeleton rows while loading", () => {

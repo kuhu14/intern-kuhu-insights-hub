@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SORT,
   parseSalesState,
   toSalesSearch,
   type SalesFilters,
@@ -29,6 +30,7 @@ export function toDashboardSearch({
   return toSalesSearch({
     filters: { region, brand, channel, date_from, date_to },
     page: 1,
+    sort: DEFAULT_SORT,
   });
 }
 
