@@ -6,6 +6,7 @@ import { toRegionTable } from "./RegionChart";
 import { ChartCard, hasNoSales } from "./ChartCard";
 
 const TITLE = "Which region has the highest net sales?";
+const INFO = "Net sales added up for each region.";
 
 const REGIONS: SalesSummary = {
   net_value: 30705937.5,
@@ -40,6 +41,7 @@ function renderCard(data: SalesSummary) {
   render(
     <ChartCard
       title={TITLE}
+      info={INFO}
       state={{ status: "ready", data }}
       onRetry={vi.fn()}
       isEmpty={hasNoSales}
@@ -55,6 +57,19 @@ describe("ChartCard", () => {
     renderCard(REGIONS);
     expect(screen.getByRole("heading", { name: TITLE })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: TITLE })).toBeInTheDocument();
+  });
+
+  it("explains the numbers behind an i button next to the title", async () => {
+    renderCard(REGIONS);
+    const info = screen.getByRole("button", {
+      name: `How it is calculated: ${TITLE}`,
+    });
+    // Not part of the title, so the chart's name stays the question.
+    expect(screen.getByRole("heading", { name: TITLE })).toBeInTheDocument();
+    expect(info).toHaveAccessibleDescription(INFO);
+
+    await userEvent.click(info);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(INFO);
   });
 
   it("switches between the chart and a table of the same data", async () => {
@@ -100,6 +115,7 @@ describe("ChartCard", () => {
     const onRetry = vi.fn();
     const props = {
       title: TITLE,
+      info: INFO,
       onRetry,
       isEmpty: hasNoSales,
       toTable: toRegionTable,

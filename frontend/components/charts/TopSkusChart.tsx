@@ -29,6 +29,9 @@ import { useApiData } from "@/lib/useApiData";
 
 export const TOP_SKUS_TITLE = "Which 10 SKUs have the highest net sales?";
 
+export const TOP_SKUS_INFO =
+  "Net sales (sales minus returns) added up for each SKU, which is one product in one pack size, for the filters above. Only the 10 largest are shown, largest first.";
+
 /**
  * Width of the SKU names column. Longer names wrap onto a second line; past
  * two lines they end in "…" (the tooltip and table show the full name).
@@ -66,6 +69,7 @@ export function TopSkusChart({ filters }: { filters: DashboardFilters }) {
   return (
     <ChartCard
       title={TOP_SKUS_TITLE}
+      info={TOP_SKUS_INFO}
       state={state}
       onRetry={retry}
       isEmpty={hasNoSales}

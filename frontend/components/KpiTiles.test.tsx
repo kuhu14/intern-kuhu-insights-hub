@@ -57,6 +57,36 @@ describe("KPI tiles", () => {
     ).toBeInTheDocument();
   });
 
+  it("explains how every tile is calculated, behind an i button", async () => {
+    render(
+      <KpiTileGrid
+        state={{ status: "ready", data: ALL_DATA }}
+        onRetry={vi.fn()}
+      />,
+    );
+
+    for (const title of [
+      "Net sales",
+      "Quantity",
+      "Return %",
+      "Active distributors",
+    ]) {
+      expect(
+        screen.getByRole("button", { name: `How is ${title} calculated?` }),
+      ).toBeInTheDocument();
+    }
+    const info = screen.getByRole("button", {
+      name: "How is Return % calculated?",
+    });
+    expect(info).toHaveAccessibleDescription(
+      expect.stringContaining("Returns ÷ gross sales × 100"),
+    );
+    await userEvent.hover(info);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Returns ÷ gross sales × 100",
+    );
+  });
+
   it("shows skeletons while loading, and an error with Retry", async () => {
     const onRetry = vi.fn();
     const { rerender } = render(

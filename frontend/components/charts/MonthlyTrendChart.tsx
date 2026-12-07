@@ -34,6 +34,9 @@ import { useApiData } from "@/lib/useApiData";
 
 export const MONTHLY_TREND_TITLE = "How have net sales changed month by month?";
 
+export const MONTHLY_TREND_INFO =
+  "Net sales (sales minus returns) added up for each calendar month of the invoice date, for the filters above. Each point is one month, and the highest month is labelled.";
+
 export type MonthPoint = { month: string; netSales: number };
 
 /** One point per month, oldest first (the API sorts months by key). */
@@ -62,6 +65,7 @@ export function MonthlyTrendChart({ filters }: { filters: DashboardFilters }) {
   return (
     <ChartCard
       title={MONTHLY_TREND_TITLE}
+      info={MONTHLY_TREND_INFO}
       state={state}
       onRetry={retry}
       isEmpty={hasNoSales}

@@ -29,6 +29,9 @@ import { useApiData } from "@/lib/useApiData";
 export const BRAND_SHARE_TITLE =
   "What share of net sales does each brand have?";
 
+export const BRAND_SHARE_INFO =
+  "Each brand's net sales ÷ the net sales of all brands × 100, for the filters above. The bar always adds up to 100%; the list gives each brand's share and amount, largest first.";
+
 export type BrandShare = {
   brand: string;
   netSales: number;
@@ -87,6 +90,7 @@ export function BrandShareChart({ filters, brands }: BrandShareChartProps) {
   return (
     <ChartCard
       title={BRAND_SHARE_TITLE}
+      info={BRAND_SHARE_INFO}
       state={state}
       onRetry={retry}
       isEmpty={hasNoSales}

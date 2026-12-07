@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { InfoTip } from "@/components/InfoTip";
 import type { SalesSummary } from "@/lib/api";
 import type { ApiState } from "@/lib/useApiData";
 
@@ -11,6 +12,8 @@ export type ChartTable = {
 type ChartCardProps<T> = {
   /** The question the chart answers. */
   title: string;
+  /** How the chart's numbers are worked out, behind the "i" button. */
+  info: string;
   state: ApiState<T>;
   onRetry: () => void;
   /** True when the filters match no sales. */
@@ -33,6 +36,7 @@ export function hasNoSales(summary: SalesSummary): boolean {
  */
 export function ChartCard<T>({
   title,
+  info,
   state,
   onRetry,
   isEmpty,
@@ -50,10 +54,19 @@ export function ChartCard<T>({
       aria-busy={state.status === "loading"}
       className="flex h-[26rem] min-w-0 flex-col rounded border border-slate-200 bg-white p-4"
     >
-      <div className="flex items-start justify-between gap-3">
-        <h2 id={headingId} className="font-semibold">
-          {title}
-        </h2>
+      {/* relative: the "i" box opens across the full width of the card. */}
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="flex items-start gap-1">
+          <h2 id={headingId} className="font-semibold">
+            {title}
+          </h2>
+          <InfoTip
+            label={`How it is calculated: ${title}`}
+            boxClassName="inset-x-0 top-full mt-2"
+          >
+            {info}
+          </InfoTip>
+        </div>
         {/* The button always takes its space, so the title wraps the same
             way and the chart does not move when the data arrives. Until
             there is data it is invisible, disabled and hidden from screen

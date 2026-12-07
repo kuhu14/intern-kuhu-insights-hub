@@ -29,6 +29,9 @@ import { useApiData } from "@/lib/useApiData";
 
 export const REGION_TITLE = "Which region has the highest net sales?";
 
+export const REGION_INFO =
+  "Net sales (sales minus returns) added up for each region, for the filters above, and shown largest first.";
+
 export type RegionBar = { region: string; netSales: number };
 
 /** One bar per region, highest first (the API sorts with order=desc). */
@@ -57,6 +60,7 @@ export function RegionChart({ filters }: { filters: DashboardFilters }) {
   return (
     <ChartCard
       title={REGION_TITLE}
+      info={REGION_INFO}
       state={state}
       onRetry={retry}
       isEmpty={hasNoSales}

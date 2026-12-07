@@ -1,3 +1,4 @@
+import { InfoTip } from "@/components/InfoTip";
 import { api, type Kpis } from "@/lib/api";
 import {
   toDashboardSearch,
@@ -17,6 +18,8 @@ type Tile = {
   value: (kpis: Kpis) => string;
   /** The exact figure, shown on hover and keyboard focus. */
   detail: (kpis: Kpis) => string;
+  /** How the figure is worked out, behind the "i" button. */
+  info: string;
 };
 
 const TILES: Tile[] = [
@@ -24,23 +27,37 @@ const TILES: Tile[] = [
     title: "Net sales",
     value: (kpis) => formatRupeesShort(kpis.net_sales),
     detail: (kpis) => formatRupees(kpis.net_sales),
+    info:
+      "The Net Value of every invoice line that matches the filters, added up. " +
+      "Returns (credit notes) have negative values, so they are already taken off. " +
+      "Cr = crore (1,00,00,000) and L = lakh (1,00,000); hover over the amount for the exact figure.",
   },
   {
     title: "Quantity",
     value: (kpis) => formatCount(kpis.quantity),
     detail: (kpis) => `${formatCount(kpis.quantity)} units, returns included`,
+    info:
+      "The units on every invoice line that matches the filters, added up. " +
+      "Returned units are negative, so this is units sold minus units returned.",
   },
   {
     title: "Return %",
     value: (kpis) => formatPercent(kpis.return_pct),
     detail: (kpis) =>
       `Returns ${formatRupees(kpis.returns_value)} of gross sales ${formatRupees(kpis.gross_sales)}`,
+    info:
+      "Returns ÷ gross sales × 100, to 2 decimals. Returns is the value of the credit notes; " +
+      "gross sales is the value of all other invoice lines, before returns are taken off. " +
+      "Hover over the percentage to see both amounts.",
   },
   {
     title: "Active distributors",
     value: (kpis) => formatCount(kpis.active_distributors),
     detail: (kpis) =>
       `${formatCount(kpis.active_distributors)} distributors and ${formatCount(kpis.active_skus)} SKUs with sales`,
+    info:
+      "The number of different distributors with at least one invoice line (a sale or a return) " +
+      "that matches the filters. A distributor is counted once, however many invoices it has.",
   },
 ];
 
@@ -83,13 +100,23 @@ export function KpiTileGrid({ state, onRetry }: KpiTileGridProps) {
       )}
 
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {TILES.map((tile) => (
+        {TILES.map((tile, index) => (
           <li
             key={tile.title}
-            // relative: the hover box is placed inside the tile's width.
+            // relative: the hover boxes are placed against the tile.
             className="relative h-28 rounded border border-slate-200 bg-white p-4"
           >
-            <p className="text-sm font-medium text-slate-700">{tile.title}</p>
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-sm font-medium text-slate-700">{tile.title}</p>
+              <InfoTip
+                label={`How is ${tile.title} calculated?`}
+                // Tiles on the left open to the right, and the other way
+                // round, so the box never runs off a narrow screen.
+                boxClassName={`top-full mt-1 w-64 max-w-[calc(100vw-2rem)] ${index % 2 === 0 ? "left-0" : "right-0"}`}
+              >
+                {tile.info}
+              </InfoTip>
+            </div>
             <TileValue tile={tile} state={state} />
           </li>
         ))}
