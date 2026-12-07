@@ -33,7 +33,11 @@ class SalesService:
     def list_sales(self, params: SalesListParams) -> dict[str, Any]:
         self._check_sku(params.sku_code)
         items, total = self._repository.filter(
-            to_filters(params), page=params.page, page_size=params.page_size
+            to_filters(params),
+            page=params.page,
+            page_size=params.page_size,
+            sort_by=params.sort_by.value,
+            order=params.order.value,
         )
         return {
             "items": items,

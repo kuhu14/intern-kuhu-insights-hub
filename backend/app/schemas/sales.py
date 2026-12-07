@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.schemas.enums import Channel, GroupBy, Region, SortOrder
+from app.schemas.enums import Channel, GroupBy, Region, SaleSortField, SortOrder
 
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -49,6 +49,16 @@ class SalesListParams(SalesFilterParams):
 
     page: int = Field(1, ge=1, description="Page number, starts at 1")
     page_size: int = Field(50, ge=1, le=200, description="Rows per page (max 200)")
+    sort_by: SaleSortField = Field(
+        SaleSortField.INVOICE_DATE,
+        description=(
+            "Column to sort all matching rows by, before paging. "
+            "Ties are broken by date, then invoice number"
+        ),
+    )
+    order: SortOrder = Field(
+        SortOrder.ASC, description="asc = smallest, earliest or A first"
+    )
 
 
 class SalesSummaryParams(SalesFilterParams):

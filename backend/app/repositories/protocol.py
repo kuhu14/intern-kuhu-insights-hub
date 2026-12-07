@@ -11,7 +11,12 @@ class SalesRepositoryProtocol(Protocol):
     """
 
     def filter(
-        self, filters: SalesFilters, page: int = 1, page_size: int = 50
+        self,
+        filters: SalesFilters,
+        page: int = 1,
+        page_size: int = 50,
+        sort_by: str = "invoice_date",
+        order: str = "asc",
     ) -> tuple[list[dict[str, Any]], int]: ...
 
     def aggregate(

@@ -118,7 +118,10 @@ If PowerShell blocks the activate script, run `Set-ExecutionPolicy -Scope Proces
 
 **Filters** (on `/sales`, `/sales/summary` and `/kpis`): `region`, `state`, `brand`, `sku_code`, `channel`,
 `date_from`, `date_to` (both `YYYY-MM-DD`, inclusive) and `is_return`.
-`/sales` also takes `page` (default 1) and `page_size` (default 50, max 200).
+`/sales` also takes `page` (default 1) and `page_size` (default 50, max 200), plus
+`sort_by` (`invoice_date`, `distributor_name`, `sku_name`, `brand`, `channel`, `qty` or
+`net_value`; default `invoice_date`) and `order` (`asc` or `desc`; default `asc`).
+All matching rows are sorted before paging.
 `/sales/summary` also takes `group_by`: `region`, `state`, `brand`, `sku`, `channel` or `month`.
 With `group_by`, it also takes `order` (`asc` or `desc`, by net sales) and `limit` (1–100),
 for example `/sales/summary?group_by=sku&order=desc&limit=10` for the top 10 SKUs.

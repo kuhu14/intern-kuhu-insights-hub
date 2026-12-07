@@ -289,6 +289,19 @@ export interface components {
       /** Is Return */
       is_return: boolean;
     };
+    /**
+     * SaleSortField
+     * @description Columns the sales list can be sorted by (the same names as SaleItem).
+     * @enum {string}
+     */
+    SaleSortField:
+      | "invoice_date"
+      | "distributor_name"
+      | "sku_name"
+      | "brand"
+      | "channel"
+      | "qty"
+      | "net_value";
     /** SalesPage */
     SalesPage: {
       /** Items */
@@ -402,6 +415,10 @@ export interface operations {
         page?: number;
         /** @description Rows per page (max 200) */
         page_size?: number;
+        /** @description Column to sort all matching rows by, before paging. Ties are broken by date, then invoice number */
+        sort_by?: components["schemas"]["SaleSortField"];
+        /** @description asc = smallest, earliest or A first */
+        order?: components["schemas"]["SortOrder"];
       };
       header?: never;
       path?: never;

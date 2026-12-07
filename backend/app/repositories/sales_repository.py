@@ -64,11 +64,25 @@ class SalesRepository:
         return df[mask]
 
     def filter(
-        self, filters: SalesFilters, page: int = 1, page_size: int = 50
+        self,
+        filters: SalesFilters,
+        page: int = 1,
+        page_size: int = 50,
+        sort_by: str = "invoice_date",
+        order: str = "asc",
     ) -> tuple[list[dict[str, Any]], int]:
-        """Return (rows for the requested page, total matching rows)."""
+        """Return (rows for the requested page, total matching rows).
+
+        All matching rows are sorted before paging. Ties are broken by date and
+        then invoice number, so every row appears on exactly one page.
+        """
         matched = self._apply_filters(filters)
         total = len(matched)
+        if (sort_by, order) != ("invoice_date", "asc"):
+            keys = list(dict.fromkeys([sort_by, "invoice_date", "invoice_no"]))
+            matched = matched.sort_values(
+                keys, ascending=[order == "asc"] + [True] * (len(keys) - 1)
+            )
 
         start = (page - 1) * page_size
         page_df = matched.iloc[start : start + page_size].drop(columns=["month"])

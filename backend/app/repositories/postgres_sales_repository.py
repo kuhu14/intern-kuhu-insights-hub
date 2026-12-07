@@ -71,6 +71,9 @@ GROUP_EXPRESSIONS: dict[str, ColumnElement[Any]] = {
     "month": func.to_char(v_sales.c.invoice_date, "YYYY-MM"),
 }
 
+# Text columns of the sales list, sorted like the file repository (see _sorted).
+TEXT_SORT_COLUMNS = {"distributor_name", "sku_name", "brand", "channel"}
+
 # Groups whose display label is another column (all other groups use the key).
 LABEL_EXPRESSIONS: dict[str, ColumnElement[Any]] = {"sku": v_sales.c.sku_name}
 
@@ -105,14 +108,31 @@ class PostgresSalesRepository:
         return query
 
     def filter(
-        self, filters: SalesFilters, page: int = 1, page_size: int = 50
+        self,
+        filters: SalesFilters,
+        page: int = 1,
+        page_size: int = 50,
+        sort_by: str = "invoice_date",
+        order: str = "asc",
     ) -> tuple[list[dict[str, Any]], int]:
-        """Return (rows for the requested page, total matching rows)."""
+        """Return (rows for the requested page, total matching rows).
+
+        All matching rows are sorted before paging. Ties are broken by date and
+        then invoice number, so every row appears on exactly one page.
+        """
+        sort_key: ColumnElement[Any] = v_sales.c[sort_by]
+        if sort_by in TEXT_SORT_COLUMNS:
+            sort_key = _sorted(sort_key)
+        sort_keys = [sort_key.desc() if order == "desc" else sort_key.asc()]
+        if sort_by != "invoice_date":
+            sort_keys.append(v_sales.c.invoice_date)
+        sort_keys.append(v_sales.c.invoice_no)
+
         count_query = self._where(select(func.count()).select_from(v_sales), filters)
         page_query = (
             self._where(select(*(v_sales.c[name] for name in SALE_COLUMNS)), filters)
             # Stable order so pagination always returns the same rows per page.
-            .order_by(v_sales.c.invoice_date, v_sales.c.invoice_no)
+            .order_by(*sort_keys)
             .limit(page_size)
             .offset((page - 1) * page_size)
         )
