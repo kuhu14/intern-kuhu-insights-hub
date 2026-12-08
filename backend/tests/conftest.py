@@ -9,15 +9,22 @@ REPOSITORY setting, so the same tests run against either one:
 The Week 4 database tests use `db_conn` and are skipped if Postgres is not reachable.
 """
 
+import os
 from collections.abc import Iterator
 
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import Connection, Engine, text
-from sqlalchemy.exc import OperationalError, ProgrammingError
+# Tests sign tokens with their own secret, never the real one in .env.
+# Set before app.config is imported; a JWT_SECRET already in the environment wins.
+os.environ.setdefault(
+    "JWT_SECRET", "test-only-secret-not-used-anywhere-real-0123456789"
+)
 
-from app.config import settings
-from app.main import app
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import Connection, Engine, text  # noqa: E402
+from sqlalchemy.exc import OperationalError, ProgrammingError  # noqa: E402
+
+from app.config import settings  # noqa: E402
+from app.main import app  # noqa: E402
 
 EXPECTED_SALES_ROWS = 5418
 SETUP_HINT = (
