@@ -4,8 +4,10 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.db.session import engine
+from app.errors import AuthError
 from app.repositories.protocol import SalesRepositoryProtocol
 from app.repositories.user_repository import UserRecord, UserRepository
+from app.schemas.auth import Permission
 from app.security import read_access_token
 from app.services.auth_service import AuthService, login_limiter
 from app.services.sales_service import SalesService
@@ -48,3 +50,23 @@ def get_current_user(
 
 
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]
+
+
+def require_permission(permission: Permission):
+    """Make a dependency that lets the request through only if the user's role
+    has this permission, e.g. Depends(require_permission("export_data")).
+
+    The check runs on the server, so hiding a button in the UI is not what
+    protects the data.
+    """
+
+    def check_permission(user: CurrentUser) -> UserRecord:
+        if permission not in user.permissions:
+            raise AuthError(
+                403,
+                "PERMISSION_DENIED",
+                f"Your role ({user.role}) does not have the {permission} permission.",
+            )
+        return user
+
+    return check_permission
