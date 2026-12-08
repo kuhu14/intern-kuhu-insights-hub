@@ -12,9 +12,14 @@ export type Sku = Schemas["Sku"];
 export type Distributor = Schemas["Distributor"];
 export type Kpis = Schemas["Kpis"];
 
-// Only paths with a GET (POST /auth/login is called from the server, not here).
+// Only GET paths that answer with JSON: not POST /auth/login (called from the
+// server) and not the CSV download.
 type Path = {
-  [P in keyof paths]: paths[P] extends { get: object } ? P : never;
+  [P in keyof paths]: paths[P] extends {
+    get: { responses: { 200: { content: { "application/json": unknown } } } };
+  }
+    ? P
+    : never;
 }[keyof paths];
 type Query<P extends Path> = paths[P]["get"]["parameters"]["query"];
 type Body<P extends Path> =

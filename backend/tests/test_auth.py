@@ -125,8 +125,8 @@ def test_no_password_or_hash_in_responses(client, passwords):
         assert passwords["admin01"] not in response.text
 
 
-def test_me_without_a_token_is_401(client):
-    assert_error(client.get("/auth/me"), 401, "NOT_AUTHENTICATED")
+def test_me_without_a_token_is_401(anon_client):
+    assert_error(anon_client.get("/auth/me"), 401, "NOT_AUTHENTICATED")
 
 
 def test_tampered_token_is_401(client, passwords):

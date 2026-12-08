@@ -59,14 +59,16 @@ def test_wrong_method_uses_error_shape(client):
     assert_error(client.post("/health"), 405, "METHOD_NOT_ALLOWED")
 
 
-def test_unexpected_error_hides_details():
+def test_unexpected_error_hides_details(auth_headers):
     class BrokenService:
         def regions(self):
             raise RuntimeError("secret internal detail")
 
     app.dependency_overrides[get_sales_service] = BrokenService
     try:
-        with TestClient(app, raise_server_exceptions=False) as broken_client:
+        with TestClient(
+            app, raise_server_exceptions=False, headers=auth_headers("admin01")
+        ) as broken_client:
             response = broken_client.get("/regions")
     finally:
         app.dependency_overrides.clear()
