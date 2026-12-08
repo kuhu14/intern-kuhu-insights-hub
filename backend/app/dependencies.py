@@ -1,9 +1,20 @@
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.db.session import engine
 from app.repositories.protocol import SalesRepositoryProtocol
+from app.repositories.user_repository import UserRecord, UserRepository
+from app.security import read_access_token
+from app.services.auth_service import AuthService, login_limiter
 from app.services.sales_service import SalesService
+
+# Reads "Authorization: Bearer <token>". auto_error=False so a missing header
+# gets our own 401 error shape instead of FastAPI's default 403.
+bearer_scheme = HTTPBearer(
+    auto_error=False, description="The access_token from /auth/login"
+)
 
 
 def get_sales_repository(request: Request) -> SalesRepositoryProtocol:
@@ -15,3 +26,25 @@ def get_sales_service(
     repository: Annotated[SalesRepositoryProtocol, Depends(get_sales_repository)],
 ) -> SalesService:
     return SalesService(repository)
+
+
+def get_user_repository() -> UserRepository:
+    return UserRepository(engine)
+
+
+def get_auth_service(
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+) -> AuthService:
+    return AuthService(users, login_limiter)
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    auth: Annotated[AuthService, Depends(get_auth_service)],
+) -> UserRecord:
+    """The logged-in user, or 401 if the token is missing, tampered or expired."""
+    user_id = read_access_token(credentials.credentials) if credentials else None
+    return auth.user_from_token(user_id)
+
+
+CurrentUser = Annotated[UserRecord, Depends(get_current_user)]
