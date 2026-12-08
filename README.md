@@ -305,7 +305,7 @@ Wireframes: [`docs/wireframes.md`](docs/wireframes.md).
 | Path           | What it shows                                                                        |
 | -------------- | ------------------------------------------------------------------------------------ |
 | `/`            | Home                                                                                 |
-| `/sales`       | Sales table with filters and pages of 50 rows                                        |
+| `/sales`       | Sales table with filters, pages of 50 rows, and sorting by any column                |
 | `/dashboard`   | KPI tiles and 4 charts, all driven by one filter bar (region, brand, channel, dates) |
 | `/login`       | Log in; every other page sends you here first if you are not logged in               |
 | `/admin/users` | User list with Enable / Disable (only shown to roles with `manage_users`)            |
@@ -313,6 +313,12 @@ Wireframes: [`docs/wireframes.md`](docs/wireframes.md).
 Every filter and the page number are kept in the URL, so reloading or sharing a link
 restores the same view, for example `/sales?region=West&is_return=false&page=2`.
 The dashboard works the same way, for example `/dashboard?region=South`.
+
+- **Sorting:** click a column header on `/sales` to sort; click again to flip it. The API
+  sorts every matching row before paging, so the order is right on every page, and the
+  sort is kept in the URL, for example `/sales?sort_by=net_value&order=desc`.
+- **How a number is calculated:** each KPI tile and chart has an ⓘ button. Hover, focus
+  or tap it to see how the number is worked out; Esc or a tap elsewhere closes it.
 
 ### Check and test the frontend
 
@@ -350,7 +356,7 @@ Restart `npm run dev` after changing it.
 frontend/
   app/              pages: home, sales, dashboard, login
   components/       AppShell, FilterBar, DateInput, DataTable, Pagination, SalesView,
-                    DashboardView, KpiTiles
+                    DashboardView, KpiTiles, InfoTip
   components/charts/  ChartCard and the 4 dashboard charts
   app/api/          route handlers: auth/login, auth/logout, backend/[...path]
   proxy.ts          route guard: no session cookie -> /login
