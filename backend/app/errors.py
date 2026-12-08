@@ -17,16 +17,43 @@ class NotFoundError(Exception):
         self.message = message
 
 
-def error_response(status_code: int, code: str, message: str) -> JSONResponse:
+class AuthError(Exception):
+    """A login or access problem: 401 (who are you?), 403 (not allowed) or 429."""
+
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.headers = headers
+
+
+def error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
     """Build the one error shape: {"error": {"code": ..., "message": ...}}."""
     return JSONResponse(
         status_code=status_code,
         content={"error": {"code": code, "message": message}},
+        headers=headers,
     )
 
 
 async def not_found_handler(request: Request, exc: NotFoundError) -> JSONResponse:
     return error_response(404, exc.code, exc.message)
+
+
+async def auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
+    return error_response(exc.status_code, exc.code, exc.message, exc.headers)
 
 
 async def validation_handler(
@@ -58,6 +85,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotFoundError, not_found_handler)
+    app.add_exception_handler(AuthError, auth_error_handler)
     app.add_exception_handler(RequestValidationError, validation_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
