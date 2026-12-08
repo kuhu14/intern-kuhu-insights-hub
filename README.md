@@ -372,6 +372,7 @@ read by JavaScript at all (`document.cookie` does not show it); the browser only
 it back to our own server. `SameSite=Lax` stops other sites from sending it with
 POST/PATCH requests (CSRF), and `Secure` keeps it off plain HTTP. The token also never
 appears in page code, URLs or logs in the browser.
+More detail, including the attacks we tested: [`docs/security-notes.md`](docs/security-notes.md).
 
 ## Branch Rules
 
