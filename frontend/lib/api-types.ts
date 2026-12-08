@@ -104,6 +104,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/sales/export.csv": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download matching sales as CSV
+     * @description Every row matching the /sales filters, as a CSV file. Needs the
+     *     export_data permission (403 for analysts and viewers).
+     */
+    get: operations["export_sales_csv_sales_export_csv_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/regions": {
     parameters: {
       query?: never;
@@ -645,6 +666,24 @@ export interface operations {
           "application/json": components["schemas"]["SalesPage"];
         };
       };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
       /** @description Not found */
       404: {
         headers: {
@@ -706,6 +745,101 @@ export interface operations {
           "application/json": components["schemas"]["SalesSummary"];
         };
       };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  export_sales_csv_sales_export_csv_get: {
+    parameters: {
+      query?: {
+        /** @description Region to filter by */
+        region?: components["schemas"]["Region"] | null;
+        /** @description State, e.g. Bihar */
+        state?: string | null;
+        /** @description Brand, e.g. Navratna */
+        brand?: string | null;
+        /** @description SKU code, e.g. EM-1003 */
+        sku_code?: string | null;
+        /** @description Sales channel */
+        channel?: components["schemas"]["Channel"] | null;
+        /** @description Start date (YYYY-MM-DD), inclusive */
+        date_from?: string | null;
+        /** @description End date (YYYY-MM-DD), inclusive */
+        date_to?: string | null;
+        /** @description true = only returns, false = only sales */
+        is_return?: boolean | null;
+        /** @description Column to sort the rows by */
+        sort_by?: components["schemas"]["SaleSortField"];
+        /** @description asc = smallest, earliest or A first */
+        order?: components["schemas"]["SortOrder"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description CSV file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/csv": unknown;
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
       /** @description Not found */
       404: {
         headers: {
@@ -744,6 +878,24 @@ export interface operations {
           "application/json": components["schemas"]["Region"][];
         };
       };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
     };
   };
   list_brands_brands_get: {
@@ -762,6 +914,24 @@ export interface operations {
         };
         content: {
           "application/json": string[];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -784,6 +954,24 @@ export interface operations {
           "application/json": components["schemas"]["Sku"][];
         };
       };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
     };
   };
   list_distributors_distributors_get: {
@@ -802,6 +990,24 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Distributor"][];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -839,6 +1045,24 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Kpis"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Not found */
