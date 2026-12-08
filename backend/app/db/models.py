@@ -4,10 +4,18 @@ A column typed Mapped[X] is NOT NULL; Mapped[X | None] would allow NULL.
 Money uses Numeric (exact decimals), never Float.
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Numeric, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -96,3 +104,45 @@ class Sale(Base):
 
     distributor: Mapped[Distributor] = relationship(back_populates="sales")
     sku: Mapped[Sku] = relationship(back_populates="sales")
+
+
+class RolePermission(Base):
+    """One row per role, one TRUE/FALSE column per permission (migration 0004)."""
+
+    __tablename__ = "role_permissions"
+
+    role: Mapped[str] = mapped_column(String(30), primary_key=True)
+    view_dashboard: Mapped[bool]
+    view_sales: Mapped[bool]
+    export_data: Mapped[bool]
+    use_ai_chat: Mapped[bool]
+    manage_users: Mapped[bool]
+    description: Mapped[str] = mapped_column(String(200))
+
+    users: Mapped[list["User"]] = relationship(back_populates="permissions")
+
+
+class User(Base):
+    """A person who can log in (migration 0004). Only the password hash is stored."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'disabled')", name="status_valid"),
+    )
+
+    # The id from the users sheet (rm_north = 3), so it is not generated.
+    user_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    username: Mapped[str] = mapped_column(String(50), unique=True)
+    full_name: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(255), unique=True)
+    role: Mapped[str] = mapped_column(ForeignKey("role_permissions.role"))
+    # NULL = sees every region / brand. Otherwise it must name a real one.
+    region_scope: Mapped[str | None] = mapped_column(ForeignKey("regions.region_name"))
+    brand_scope: Mapped[str | None] = mapped_column(ForeignKey("brands.brand_name"))
+    status: Mapped[str] = mapped_column(String(10), server_default="active")
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    permissions: Mapped[RolePermission] = relationship(back_populates="users")
