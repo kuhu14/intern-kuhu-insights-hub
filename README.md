@@ -202,7 +202,7 @@ Schema diagram: [`docs/erd.md`](docs/erd.md).
 
 ```powershell
 pip install -r requirements.txt
-python -m alembic upgrade head      # 0001 tables, 0002 indexes, 0003 view v_sales_denorm
+python -m alembic upgrade head      # 0001 tables, 0002 indexes, 0003 view v_sales_denorm, 0004 users
 python scripts/seed_db.py           # masters from Excel, sales from clean CSV; safe to re-run
 ```
 
@@ -229,7 +229,7 @@ $env:REPOSITORY = "postgres"; python -m pytest    # postgres mode
 
 ### Migrations
 ```powershell
-python -m alembic current           # 0003 (head)
+python -m alembic current           # 0004 (head)
 python -m alembic downgrade base    # drop everything
 python -m alembic upgrade head      # rebuild
 ```
@@ -239,6 +239,7 @@ python -m alembic upgrade head      # rebuild
 | `0001_initial_schema` | Six tables, primary/foreign keys, unique natural keys, returns CHECK |
 | `0002_add_indexes` | Indexes on `sales(invoice_date)`, `sales(distributor_id)`, `sales(sku_id)` |
 | `0003` (`v_sales_denorm`) | View joining sales to distributor, state, region, SKU and brand |
+| `0004_users` | `users` and `role_permissions` tables for login and roles (Week 7) |
 
 Index evidence (EXPLAIN ANALYZE before/after): [`docs/week04-explain.md`](docs/week04-explain.md).
 View checks: [`docs/week04-view-checks.sql`](docs/week04-view-checks.sql).
