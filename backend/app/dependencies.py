@@ -10,6 +10,7 @@ from app.repositories.sales_repository import DataScope
 from app.repositories.user_repository import UserRecord, UserRepository
 from app.schemas.auth import Permission
 from app.security import read_access_token
+from app.services.admin_service import AdminService
 from app.services.auth_service import AuthService, login_limiter
 from app.services.sales_service import SalesService
 
@@ -77,3 +78,9 @@ def require_permission(permission: Permission):
         return user
 
     return check_permission
+
+
+def get_admin_service(
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+) -> AdminService:
+    return AdminService(users)
