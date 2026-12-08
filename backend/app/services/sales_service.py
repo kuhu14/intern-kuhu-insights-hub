@@ -1,9 +1,38 @@
+import csv
+import io
+from collections.abc import Callable
 from typing import Any
 
 from app.errors import NotFoundError
 from app.repositories.protocol import SalesRepositoryProtocol
 from app.repositories.sales_repository import SalesFilters
-from app.schemas.sales import SalesFilterParams, SalesListParams, SalesSummaryParams
+from app.schemas.sales import (
+    SaleItem,
+    SalesExportParams,
+    SalesFilterParams,
+    SalesListParams,
+    SalesSummaryParams,
+)
+
+# The export has the same columns, in the same order, as a /sales item.
+EXPORT_COLUMNS = list(SaleItem.model_fields)
+EXPORT_BATCH_SIZE = 1000
+
+
+def safe_text(value: Any) -> str:
+    """A text cell that Excel will not run as a formula (CSV injection)."""
+    text = str(value)
+    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text
+    return text
+
+
+# Numbers and true/false are written plainly; everything else is text.
+EXPORT_FORMATS: dict[str, Callable[[Any], str]] = {
+    "qty": lambda value: str(int(value)),
+    "net_value": lambda value: f"{value:.2f}",
+    "is_return": lambda value: "true" if value else "false",
+}
 
 
 def to_filters(params: SalesFilterParams) -> SalesFilters:
@@ -61,6 +90,32 @@ class SalesService:
         gross = totals["gross_sales"]
         return_pct = totals["returns_value"] / gross * 100 if gross > 0 else 0.0
         return {**totals, "return_pct": round(return_pct, 2)}
+
+    def export_csv(self, params: SalesExportParams) -> str:
+        """Every matching row as CSV text, with a header row."""
+        self._check_sku(params.sku_code)
+        filters = to_filters(params)
+        buffer = io.StringIO()
+        writer = csv.writer(buffer, lineterminator="\n")
+        writer.writerow(EXPORT_COLUMNS)
+        page = 1
+        while True:
+            # In batches, so one request never asks the database for everything.
+            items, total = self._repository.filter(
+                filters,
+                page=page,
+                page_size=EXPORT_BATCH_SIZE,
+                sort_by=params.sort_by.value,
+                order=params.order.value,
+            )
+            for item in items:
+                writer.writerow(
+                    EXPORT_FORMATS.get(column, safe_text)(item[column])
+                    for column in EXPORT_COLUMNS
+                )
+            if page * EXPORT_BATCH_SIZE >= total:
+                return buffer.getvalue()
+            page += 1
 
     def regions(self) -> list[str]:
         return self._repository.regions()
