@@ -171,6 +171,21 @@ python -m ruff check .
 python -m black --check .
 ```
 
+The Week 7 tests need Postgres with the users seeded (`python scripts/seed_users.py`),
+even in file mode, because logins live in Postgres. `tests/test_access_cases.py` runs
+every row of the `access_test_cases` sheet (A01–A15) from
+`tests/data/access_test_cases.csv`, a committed copy of that sheet (it holds no
+passwords). If the sheet changes, refresh the copy from `backend/`:
+
+```powershell
+@'
+import pandas as pd
+df = pd.read_excel("../datasets/week07/week07_users_and_roles.xlsx", sheet_name="access_test_cases")
+df["expected_row_count"] = df["expected_row_count"].astype("Int64")
+df.to_csv("tests/data/access_test_cases.csv", index=False, float_format="%.2f", lineterminator="\n")
+'@ | .\.venv\Scripts\python.exe -
+```
+
 To try requests by hand, open `docs/api-examples.http` in VS Code with the
 **REST Client** extension and click **Send Request** above any call.
 
