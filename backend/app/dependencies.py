@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.db.session import engine
 from app.errors import AuthError
 from app.repositories.protocol import SalesRepositoryProtocol
+from app.repositories.sales_repository import DataScope
 from app.repositories.user_repository import UserRecord, UserRepository
 from app.schemas.auth import Permission
 from app.security import read_access_token
@@ -22,12 +23,6 @@ bearer_scheme = HTTPBearer(
 def get_sales_repository(request: Request) -> SalesRepositoryProtocol:
     """Give routes the repository that was built once at startup."""
     return request.app.state.sales_repository
-
-
-def get_sales_service(
-    repository: Annotated[SalesRepositoryProtocol, Depends(get_sales_repository)],
-) -> SalesService:
-    return SalesService(repository)
 
 
 def get_user_repository() -> UserRepository:
@@ -50,6 +45,18 @@ def get_current_user(
 
 
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]
+
+
+def get_sales_service(
+    repository: Annotated[SalesRepositoryProtocol, Depends(get_sales_repository)],
+    user: CurrentUser,
+) -> SalesService:
+    """A service limited to the logged-in user's region and brand scope.
+
+    Routers only ever get their service from here, so no route can skip the scope.
+    """
+    scope = DataScope(region=user.region_scope, brand=user.brand_scope)
+    return SalesService(repository, scope)
 
 
 def require_permission(permission: Permission):
