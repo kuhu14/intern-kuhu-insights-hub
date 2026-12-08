@@ -33,6 +33,16 @@ class Settings(BaseSettings):
     postgres_host: str = Field("localhost", validation_alias="POSTGRES_HOST")
     postgres_port: int = Field(5432, validation_alias="POSTGRES_PORT")
 
+    # Login tokens (Week 7). The secret signs every JWT, so it lives only in .env;
+    # there is no default, and the app will not start without a long one.
+    jwt_secret: str = Field(min_length=32, validation_alias="JWT_SECRET")
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = 30
+    # After this many wrong passwords for one username within the window, the
+    # next attempts get 429 until the oldest failure is older than the window.
+    login_max_failures: int = 5
+    login_window_seconds: int = 60
+
     @property
     def database_url(self) -> URL:
         # URL.create safely escapes special characters such as "@" in the password.
