@@ -21,3 +21,20 @@ class GroupBy(StrEnum):
     SKU = "sku"
     CHANNEL = "channel"
     MONTH = "month"
+
+
+class SortOrder(StrEnum):
+    ASC = "asc"
+    DESC = "desc"
+
+
+class SaleSortField(StrEnum):
+    """Columns the sales list can be sorted by (the same names as SaleItem)."""
+
+    INVOICE_DATE = "invoice_date"
+    DISTRIBUTOR_NAME = "distributor_name"
+    SKU_NAME = "sku_name"
+    BRAND = "brand"
+    CHANNEL = "channel"
+    QTY = "qty"
+    NET_VALUE = "net_value"

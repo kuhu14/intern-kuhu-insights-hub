@@ -110,15 +110,21 @@ If PowerShell blocks the activate script, run `Set-ExecutionPolicy -Scope Proces
 | GET | `/health` | Returns `{"status": "ok"}` |
 | GET | `/sales` | Filtered, paginated rows: `items`, `page`, `page_size`, `total` |
 | GET | `/sales/summary` | `net_value`, `quantity`, `row_count`, plus `groups` when `group_by` is set |
+| GET | `/kpis` | `net_sales`, `quantity`, `gross_sales`, `returns_value`, `return_pct`, `active_distributors`, `active_skus` |
 | GET | `/regions` | Distinct regions |
 | GET | `/brands` | Distinct brands |
 | GET | `/skus` | Distinct SKUs with name and brand |
 | GET | `/distributors` | Distinct distributors with name, region and state |
 
-**Filters** (on `/sales` and `/sales/summary`): `region`, `state`, `brand`, `sku_code`, `channel`,
+**Filters** (on `/sales`, `/sales/summary` and `/kpis`): `region`, `state`, `brand`, `sku_code`, `channel`,
 `date_from`, `date_to` (both `YYYY-MM-DD`, inclusive) and `is_return`.
-`/sales` also takes `page` (default 1) and `page_size` (default 50, max 200).
+`/sales` also takes `page` (default 1) and `page_size` (default 50, max 200), plus
+`sort_by` (`invoice_date`, `distributor_name`, `sku_name`, `brand`, `channel`, `qty` or
+`net_value`; default `invoice_date`) and `order` (`asc` or `desc`; default `asc`).
+All matching rows are sorted before paging.
 `/sales/summary` also takes `group_by`: `region`, `state`, `brand`, `sku`, `channel` or `month`.
+With `group_by`, it also takes `order` (`asc` or `desc`, by net sales) and `limit` (1–100),
+for example `/sales/summary?group_by=sku&order=desc&limit=10` for the top 10 SKUs.
 
 **Errors** always use one shape:
 
@@ -253,10 +259,12 @@ Wireframes: [`docs/wireframes.md`](docs/wireframes.md).
 |------|---------------|
 | `/` | Home |
 | `/sales` | Sales table with filters and pages of 50 rows |
-| `/dashboard`, `/login` | Placeholders |
+| `/dashboard` | KPI tiles and 4 charts, all driven by one filter bar (region, brand, channel, dates) |
+| `/login` | Placeholder |
 
 Every filter and the page number are kept in the URL, so reloading or sharing a link
 restores the same view, for example `/sales?region=West&is_return=false&page=2`.
+The dashboard works the same way, for example `/dashboard?region=South`.
 
 ### Check and test the frontend
 From `frontend/`. The tests use a fake API, so the backend does not need to run.
@@ -289,10 +297,14 @@ Restart `npm run dev` after changing it.
 ```
 frontend/
   app/              pages: home, sales, dashboard, login
-  components/       AppShell, FilterBar, DateInput, DataTable, Pagination, SalesView
+  components/       AppShell, FilterBar, DateInput, DataTable, Pagination, SalesView,
+                    DashboardView, KpiTiles
+  components/charts/  ChartCard and the 4 dashboard charts
   lib/api.ts        typed API client
   lib/api-types.ts  types generated from docs/openapi.json
-  lib/salesFilters.ts  reads and writes the filters in the URL
+  lib/salesFilters.ts, lib/dashboardFilters.ts  read and write the filters in the URL
+  lib/format.ts     rupee, lakh/crore, count and percent formatting
+  lib/useApiData.ts one fetch per widget, with cancel and Retry
   warmup/           formatInr (Week 1)
 ```
 

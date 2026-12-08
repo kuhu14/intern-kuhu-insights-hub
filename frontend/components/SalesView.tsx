@@ -7,11 +7,16 @@ import { FilterBar } from "@/components/FilterBar";
 import { Pagination } from "@/components/Pagination";
 import { api, ApiError, type SalesPage } from "@/lib/api";
 import {
+  DEFAULT_SORT,
+  describeSort,
+  nextSort,
   PAGE_SIZE,
   parseSalesState,
   toSalesSearch,
+  toSortQuery,
   type SalesFilters,
   type SalesState,
+  type SortField,
 } from "@/lib/salesFilters";
 
 /** Put the state in the URL. Next.js then re-renders useSearchParams. */
@@ -23,20 +28,31 @@ function pushState(state: SalesState) {
   }
 }
 
-// Both read the URL at the moment of the change, so two quick changes
+// These read the URL at the moment of the change, so two quick changes
 // (for example both dates) never overwrite each other.
 function changeFilters(changes: SalesFilters) {
-  const { filters } = parseSalesState(window.location.search);
-  pushState({ filters: { ...filters, ...changes }, page: 1 });
+  const current = parseSalesState(window.location.search);
+  pushState({
+    ...current,
+    filters: { ...current.filters, ...changes },
+    page: 1,
+  });
 }
 
 function changePage(page: number) {
-  const { filters } = parseSalesState(window.location.search);
-  pushState({ filters, page });
+  pushState({ ...parseSalesState(window.location.search), page });
 }
 
+/** Sorts all matching rows (not just this page), so start again at page 1. */
+function changeSort(field: SortField) {
+  const current = parseSalesState(window.location.search);
+  pushState({ ...current, sort: nextSort(current.sort, field), page: 1 });
+}
+
+/** Clears the filters; the chosen sort is kept. */
 function clearFilters() {
-  pushState({ filters: {}, page: 1 });
+  const { sort } = parseSalesState(window.location.search);
+  pushState({ filters: {}, page: 1, sort });
 }
 
 function friendlyMessage(error: unknown): string {
@@ -57,14 +73,17 @@ type Outcome = {
 /** Connects the URL, filters, table and pagination to the API. */
 export function SalesView() {
   const search = useSearchParams().toString();
-  const { filters, page } = useMemo(() => parseSalesState(search), [search]);
+  const { filters, page, sort } = useMemo(
+    () => parseSalesState(search),
+    [search],
+  );
   const [attempt, setAttempt] = useState(0);
   const [brands, setBrands] = useState<string[]>([]);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
 
-  const filterKey = toSalesSearch({ filters, page: 1 });
-  const requestKey = `${toSalesSearch({ filters, page })}#${attempt}`;
+  const filterKey = toSalesSearch({ filters, page: 1, sort });
+  const requestKey = `${toSalesSearch({ filters, page, sort })}#${attempt}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,7 +101,10 @@ export function SalesView() {
     // can never replace a newer one.
     const controller = new AbortController();
     api
-      .sales({ ...filters, page, page_size: PAGE_SIZE }, controller.signal)
+      .sales(
+        { ...filters, ...toSortQuery(sort), page, page_size: PAGE_SIZE },
+        controller.signal,
+      )
       .then((data) => {
         setOutcome({ requestKey, filterKey, data, message: "" });
       })
@@ -92,7 +114,7 @@ export function SalesView() {
         setOutcome({ requestKey, filterKey, data: null, message });
       });
     return () => controller.abort();
-  }, [filters, page, requestKey, filterKey]);
+  }, [filters, page, sort, requestKey, filterKey]);
 
   // An outcome for an older request means the current one is still loading.
   const current = outcome?.requestKey === requestKey ? outcome : null;
@@ -107,6 +129,10 @@ export function SalesView() {
     const { items, total } = current.data;
     state = total === 0 ? { status: "empty" } : { status: "ready", items };
     statusText = `${total.toLocaleString("en-IN")} rows`;
+    // The default order (oldest first) is not mentioned, as before.
+    if (toSalesSearch({ filters: {}, page: 1, sort }) !== "") {
+      statusText += `, ${describeSort(sort)}`;
+    }
   }
 
   // While another page of the same results loads, keep the page buttons.
@@ -132,6 +158,8 @@ export function SalesView() {
 
       <DataTable
         state={state}
+        sort={sort}
+        onSort={changeSort}
         // The clicked button disappears, so move the keyboard focus first.
         onRetry={() => {
           statusRef.current?.focus();
@@ -172,6 +200,8 @@ export function SalesViewFallback() {
       </p>
       <DataTable
         state={{ status: "loading" }}
+        sort={DEFAULT_SORT}
+        onSort={doNothing}
         onRetry={doNothing}
         onClear={doNothing}
       />

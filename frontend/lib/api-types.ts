@@ -144,6 +144,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/kpis": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Dashboard KPIs
+     * @description Headline numbers for the dashboard tiles. Takes the same filters as /sales.
+     */
+    get: operations["get_kpis_kpis_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -196,6 +216,44 @@ export interface components {
        */
       status: "ok";
     };
+    /** Kpis */
+    Kpis: {
+      /**
+       * Net Sales
+       * @description Total net value, returns included
+       */
+      net_sales: number;
+      /**
+       * Quantity
+       * @description Total quantity, returns included
+       */
+      quantity: number;
+      /**
+       * Gross Sales
+       * @description Net value of the non-return rows
+       */
+      gross_sales: number;
+      /**
+       * Returns Value
+       * @description Net value of the return rows, as a positive number
+       */
+      returns_value: number;
+      /**
+       * Return Pct
+       * @description returns_value / gross_sales x 100, 2 decimals (0 if no sales)
+       */
+      return_pct: number;
+      /**
+       * Active Distributors
+       * @description Distributors with at least one row
+       */
+      active_distributors: number;
+      /**
+       * Active Skus
+       * @description SKUs with at least one row
+       */
+      active_skus: number;
+    };
     /**
      * Region
      * @enum {string}
@@ -231,6 +289,19 @@ export interface components {
       /** Is Return */
       is_return: boolean;
     };
+    /**
+     * SaleSortField
+     * @description Columns the sales list can be sorted by (the same names as SaleItem).
+     * @enum {string}
+     */
+    SaleSortField:
+      | "invoice_date"
+      | "distributor_name"
+      | "sku_name"
+      | "brand"
+      | "channel"
+      | "qty"
+      | "net_value";
     /** SalesPage */
     SalesPage: {
       /** Items */
@@ -268,6 +339,11 @@ export interface components {
       /** Brand */
       brand: string;
     };
+    /**
+     * SortOrder
+     * @enum {string}
+     */
+    SortOrder: "asc" | "desc";
     /** SummaryGroup */
     SummaryGroup: {
       /**
@@ -275,6 +351,11 @@ export interface components {
        * @description Group value, e.g. North or 2025-12
        */
       key: string;
+      /**
+       * Label
+       * @description Display name: the SKU name for group_by=sku, otherwise the key
+       */
+      label: string;
       /** Net Value */
       net_value: number;
       /** Quantity */
@@ -334,6 +415,10 @@ export interface operations {
         page?: number;
         /** @description Rows per page (max 200) */
         page_size?: number;
+        /** @description Column to sort all matching rows by, before paging. Ties are broken by date, then invoice number */
+        sort_by?: components["schemas"]["SaleSortField"];
+        /** @description asc = smallest, earliest or A first */
+        order?: components["schemas"]["SortOrder"];
       };
       header?: never;
       path?: never;
@@ -391,6 +476,10 @@ export interface operations {
         is_return?: boolean | null;
         /** @description Optional grouping for per-group totals */
         group_by?: components["schemas"]["GroupBy"] | null;
+        /** @description Sort the groups by net_value (desc = largest first). Without it, groups are sorted by key */
+        order?: components["schemas"]["SortOrder"] | null;
+        /** @description Return only the first N groups (max 100) */
+        limit?: number | null;
       };
       header?: never;
       path?: never;
@@ -503,6 +592,61 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Distributor"][];
+        };
+      };
+    };
+  };
+  get_kpis_kpis_get: {
+    parameters: {
+      query?: {
+        /** @description Region to filter by */
+        region?: components["schemas"]["Region"] | null;
+        /** @description State, e.g. Bihar */
+        state?: string | null;
+        /** @description Brand, e.g. Navratna */
+        brand?: string | null;
+        /** @description SKU code, e.g. EM-1003 */
+        sku_code?: string | null;
+        /** @description Sales channel */
+        channel?: components["schemas"]["Channel"] | null;
+        /** @description Start date (YYYY-MM-DD), inclusive */
+        date_from?: string | null;
+        /** @description End date (YYYY-MM-DD), inclusive */
+        date_to?: string | null;
+        /** @description true = only returns, false = only sales */
+        is_return?: boolean | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kpis"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };

@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.schemas.enums import Channel, GroupBy, Region
+from app.schemas.enums import Channel, GroupBy, Region, SaleSortField, SortOrder
 
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -49,6 +49,16 @@ class SalesListParams(SalesFilterParams):
 
     page: int = Field(1, ge=1, description="Page number, starts at 1")
     page_size: int = Field(50, ge=1, le=200, description="Rows per page (max 200)")
+    sort_by: SaleSortField = Field(
+        SaleSortField.INVOICE_DATE,
+        description=(
+            "Column to sort all matching rows by, before paging. "
+            "Ties are broken by date, then invoice number"
+        ),
+    )
+    order: SortOrder = Field(
+        SortOrder.ASC, description="asc = smallest, earliest or A first"
+    )
 
 
 class SalesSummaryParams(SalesFilterParams):
@@ -57,6 +67,22 @@ class SalesSummaryParams(SalesFilterParams):
     group_by: GroupBy | None = Field(
         None, description="Optional grouping for per-group totals"
     )
+    order: SortOrder | None = Field(
+        None,
+        description=(
+            "Sort the groups by net_value (desc = largest first). "
+            "Without it, groups are sorted by key"
+        ),
+    )
+    limit: int | None = Field(
+        None, ge=1, le=100, description="Return only the first N groups (max 100)"
+    )
+
+    @model_validator(mode="after")
+    def check_group_options(self) -> "SalesSummaryParams":
+        if self.group_by is None and (self.order is not None or self.limit is not None):
+            raise ValueError("order and limit need group_by")
+        return self
 
 
 # ---------- response models ----------
@@ -87,6 +113,9 @@ class SalesPage(BaseModel):
 
 class SummaryGroup(BaseModel):
     key: str = Field(description="Group value, e.g. North or 2025-12")
+    label: str = Field(
+        description="Display name: the SKU name for group_by=sku, otherwise the key"
+    )
     net_value: float
     quantity: float
     row_count: int
@@ -99,3 +128,17 @@ class SalesSummary(BaseModel):
     groups: list[SummaryGroup] | None = Field(
         None, description="Per-group totals; only present when group_by is set"
     )
+
+
+class Kpis(BaseModel):
+    net_sales: float = Field(description="Total net value, returns included")
+    quantity: float = Field(description="Total quantity, returns included")
+    gross_sales: float = Field(description="Net value of the non-return rows")
+    returns_value: float = Field(
+        description="Net value of the return rows, as a positive number"
+    )
+    return_pct: float = Field(
+        description="returns_value / gross_sales x 100, 2 decimals (0 if no sales)"
+    )
+    active_distributors: int = Field(description="Distributors with at least one row")
+    active_skus: int = Field(description="SKUs with at least one row")

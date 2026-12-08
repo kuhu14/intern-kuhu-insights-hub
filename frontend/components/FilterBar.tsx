@@ -8,6 +8,8 @@ type FilterBarProps = {
   /** Called with only the filter that changed. */
   onChange: (changes: SalesFilters) => void;
   onClear: () => void;
+  /** The dashboard has no Returns filter, so it turns this off. */
+  showReturns?: boolean;
 };
 
 const CONTROL_CLASS =
@@ -18,6 +20,7 @@ export function FilterBar({
   brands,
   onChange,
   onClear,
+  showReturns = true,
 }: FilterBarProps) {
   // A new key resets the date inputs, dropping a date still being typed.
   const [clearCount, setClearCount] = useState(0);
@@ -84,21 +87,23 @@ export function FilterBar({
         </select>
       </Field>
 
-      <Field id="filter-is-return" label="Returns">
-        <select
-          id="filter-is-return"
-          className={CONTROL_CLASS}
-          value={String(filters.is_return ?? "")}
-          onChange={(event) => {
-            const { value } = event.target;
-            onChange({ is_return: value ? value === "true" : undefined });
-          }}
-        >
-          <option value="">All</option>
-          <option value="true">Yes</option>
-          <option value="false">No</option>
-        </select>
-      </Field>
+      {showReturns && (
+        <Field id="filter-is-return" label="Returns">
+          <select
+            id="filter-is-return"
+            className={CONTROL_CLASS}
+            value={String(filters.is_return ?? "")}
+            onChange={(event) => {
+              const { value } = event.target;
+              onChange({ is_return: value ? value === "true" : undefined });
+            }}
+          >
+            <option value="">All</option>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+        </Field>
+      )}
 
       <Field id="filter-date-from" label="From date">
         <DateInput

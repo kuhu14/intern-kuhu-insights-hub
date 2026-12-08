@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { SaleItem } from "@/lib/api";
-import { PAGE_SIZE } from "@/lib/salesFilters";
+import { PAGE_SIZE, type SalesSort, type SortField } from "@/lib/salesFilters";
 import { formatInr } from "@/warmup/formatInr";
 
 export type TableState =
@@ -11,6 +11,9 @@ export type TableState =
 
 type DataTableProps = {
   state: TableState;
+  sort: SalesSort;
+  /** Called with the column whose header was clicked. */
+  onSort: (field: SortField) => void;
   onRetry: () => void;
   onClear: () => void;
 };
@@ -18,18 +21,24 @@ type DataTableProps = {
 const TEXT_CELL = "px-2 py-2 text-left whitespace-nowrap";
 const NUMBER_CELL = "px-2 py-2 text-right whitespace-nowrap tabular-nums";
 
-const COLUMNS = [
-  { label: "Date", className: TEXT_CELL },
-  { label: "Distributor", className: TEXT_CELL },
-  { label: "SKU", className: TEXT_CELL },
-  { label: "Brand", className: TEXT_CELL },
-  { label: "Channel", className: TEXT_CELL },
-  { label: "Quantity", className: NUMBER_CELL },
-  { label: "Net value (₹)", className: NUMBER_CELL },
+const COLUMNS: { label: string; field: SortField; className: string }[] = [
+  { label: "Date", field: "invoice_date", className: TEXT_CELL },
+  { label: "Distributor", field: "distributor_name", className: TEXT_CELL },
+  { label: "SKU", field: "sku_name", className: TEXT_CELL },
+  { label: "Brand", field: "brand", className: TEXT_CELL },
+  { label: "Channel", field: "channel", className: TEXT_CELL },
+  { label: "Quantity", field: "qty", className: NUMBER_CELL },
+  { label: "Net value (₹)", field: "net_value", className: NUMBER_CELL },
 ];
 
 /** The sales table, or a message in its place when there is nothing to show. */
-export function DataTable({ state, onRetry, onClear }: DataTableProps) {
+export function DataTable({
+  state,
+  sort,
+  onSort,
+  onRetry,
+  onClear,
+}: DataTableProps) {
   if (state.status === "error") {
     return (
       <Message>
@@ -61,11 +70,33 @@ export function DataTable({ state, onRetry, onClear }: DataTableProps) {
         <caption className="sr-only">Sales matching the filters</caption>
         <thead className="border-b border-slate-200 bg-slate-100">
           <tr>
-            {COLUMNS.map(({ label, className }) => (
-              <th key={label} scope="col" className={className}>
-                {label}
-              </th>
-            ))}
+            {COLUMNS.map(({ label, field, className }) => {
+              const order = sort.by === field ? sort.order : null;
+              return (
+                <th
+                  key={label}
+                  scope="col"
+                  // Screen readers announce the sorted column and its direction.
+                  aria-sort={
+                    order === null
+                      ? undefined
+                      : order === "asc"
+                        ? "ascending"
+                        : "descending"
+                  }
+                  className={className}
+                >
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded font-semibold hover:text-blue-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                    onClick={() => onSort(field)}
+                  >
+                    {label}
+                    <SortIcon order={order} />
+                  </button>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         {state.status === "loading" ? (
@@ -89,6 +120,21 @@ export function DataTable({ state, onRetry, onClear }: DataTableProps) {
         )}
       </table>
     </div>
+  );
+}
+
+/** An arrow for the sorted column; a faint up-and-down arrow for the others. */
+function SortIcon({ order }: { order: "asc" | "desc" | null }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 12 16"
+      className={`h-4 w-3 shrink-0 ${order === null ? "text-slate-400" : "text-slate-900"}`}
+      fill="currentColor"
+    >
+      {order !== "desc" && <path d="M6 2 10 7H2z" />}
+      {order !== "asc" && <path d="M6 14 2 9h8z" />}
+    </svg>
   );
 }
 
