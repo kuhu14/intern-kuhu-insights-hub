@@ -24,6 +24,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Log in and get an access token
+     * @description Send the token back as `Authorization: Bearer <access_token>`. It lasts 30 minutes.
+     *
+     *     5 wrong passwords for one username within a minute block that username for
+     *     the rest of the minute (429).
+     */
+    post: operations["login_auth_login_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The logged-in user and their permissions */
+    get: operations["me_auth_me_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/sales": {
     parameters: {
       query?: never;
@@ -254,6 +294,31 @@ export interface components {
        */
       active_skus: number;
     };
+    /** LoginRequest */
+    LoginRequest: {
+      /**
+       * Username
+       * @example rm_north
+       */
+      username: string;
+      /** Password */
+      password: string;
+    };
+    /** MeResponse */
+    MeResponse: {
+      user: components["schemas"]["UserOut"];
+      /**
+       * Permissions
+       * @description What the user's role allows, e.g. export_data
+       */
+      permissions: (
+        | "view_dashboard"
+        | "view_sales"
+        | "export_data"
+        | "use_ai_chat"
+        | "manage_users"
+      )[];
+    };
     /**
      * Region
      * @enum {string}
@@ -363,6 +428,53 @@ export interface components {
       /** Row Count */
       row_count: number;
     };
+    /** TokenResponse */
+    TokenResponse: {
+      /** Access Token */
+      access_token: string;
+      /**
+       * Token Type
+       * @default bearer
+       * @constant
+       */
+      token_type: "bearer";
+      /**
+       * Expires In
+       * @description Seconds until the token expires (1800)
+       */
+      expires_in: number;
+    };
+    /**
+     * UserOut
+     * @description A user as the API shows it. There is deliberately no password field.
+     */
+    UserOut: {
+      /** User Id */
+      user_id: number;
+      /** Username */
+      username: string;
+      /** Full Name */
+      full_name: string;
+      /** Email */
+      email: string;
+      /** Role */
+      role: string;
+      /**
+       * Region Scope
+       * @description null = every region
+       */
+      region_scope: string | null;
+      /**
+       * Brand Scope
+       * @description null = every brand
+       */
+      brand_scope: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "active" | "disabled";
+    };
   };
   responses: never;
   parameters: never;
@@ -388,6 +500,104 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HealthResponse"];
+        };
+      };
+    };
+  };
+  login_auth_login_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoginRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TokenResponse"];
+        };
+      };
+      /** @description Wrong username or password */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Account disabled */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Too many failed logins */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  me_auth_me_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeResponse"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Account disabled */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };

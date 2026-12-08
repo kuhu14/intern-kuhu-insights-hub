@@ -12,7 +12,10 @@ export type Sku = Schemas["Sku"];
 export type Distributor = Schemas["Distributor"];
 export type Kpis = Schemas["Kpis"];
 
-type Path = keyof paths;
+// Only paths with a GET (POST /auth/login is called from the server, not here).
+type Path = {
+  [P in keyof paths]: paths[P] extends { get: object } ? P : never;
+}[keyof paths];
 type Query<P extends Path> = paths[P]["get"]["parameters"]["query"];
 type Body<P extends Path> =
   paths[P]["get"]["responses"][200]["content"]["application/json"];
