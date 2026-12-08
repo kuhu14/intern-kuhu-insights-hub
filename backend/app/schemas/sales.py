@@ -61,6 +61,18 @@ class SalesListParams(SalesFilterParams):
     )
 
 
+class SalesExportParams(SalesFilterParams):
+    """Query parameters for GET /sales/export.csv: the /sales filters and sort,
+    without paging (every matching row is exported)."""
+
+    sort_by: SaleSortField = Field(
+        SaleSortField.INVOICE_DATE, description="Column to sort the rows by"
+    )
+    order: SortOrder = Field(
+        SortOrder.ASC, description="asc = smallest, earliest or A first"
+    )
+
+
 class SalesSummaryParams(SalesFilterParams):
     """Query parameters for GET /sales/summary."""
 
