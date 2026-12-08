@@ -1,20 +1,23 @@
 # Emami Insights Hub Mini
 
 ## Project Goal
+
 A sales analytics web app with login, role-based dashboards and an AI "Ask your data" chat.
 Built with a FastAPI + Postgres backend, a Next.js (TypeScript) frontend, and a Claude-powered query and RAG layer.
 All data is synthetic: it mimics Emami's structure (regions, brands, SKUs, distributors) but contains no real company figures.
 
 ## Prerequisites
-| Tool | Version |
-|------|---------|
-| Git | 2.x or later |
-| VS Code | latest |
-| Python | 3.11+ |
-| Node.js | 24.15+ (or 22.22.2+) |
+
+| Tool           | Version               |
+| -------------- | --------------------- |
+| Git            | 2.x or later          |
+| VS Code        | latest                |
+| Python         | 3.11+                 |
+| Node.js        | 24.15+ (or 22.22.2+)  |
 | GitHub account | with an SSH key added |
 
 ## Environment Check
+
 Run from the repository root:
 
 ```bash
@@ -22,12 +25,14 @@ bash scripts/check_env.sh
 ```
 
 The script prints the version of each required tool.
+
 - **Exit code 0**: all tools are installed and the machine is ready.
 - **Non-zero exit**: a tool is missing. Install it and run the script again.
 
 To see the exit code: `echo $?`
 
 ## Project Structure
+
 ```
 backend/        FastAPI app and Python warm-ups
 frontend/       Next.js app and TypeScript warm-ups
@@ -38,6 +43,7 @@ scripts/        Helper scripts (check_env.sh)
 ```
 
 ## Code Quality (pre-commit)
+
 Python uses **ruff** (lint) and **black** (format). TypeScript uses **prettier** (format) and **eslint** (lint).
 They run automatically on every commit. One-time setup from the repository root:
 
@@ -52,9 +58,11 @@ pre-commit install
 Run every check by hand with `pre-commit run --all-files`. More details and a demo are in `docs/quality-tools.md`.
 
 ## Run the App (API + frontend)
+
 Use two terminals, both starting at the repository root.
 
 ### First time only
+
 ```powershell
 # API
 cd backend
@@ -70,12 +78,14 @@ cd ..
 ```
 
 ### Terminal 1: API on http://localhost:8000
+
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 ### Terminal 2: frontend on http://localhost:3000
+
 ```powershell
 cd frontend
 npm run dev
@@ -88,10 +98,12 @@ Press `Ctrl+C` in each terminal to stop.
 The API reads the CSV by default, so no database is needed.
 
 ## Sales API (Week 3)
+
 A read-only FastAPI service over the cleaned Week 2 dataset (`data_pipeline/output/clean_sales.csv`).
 `SalesRepository` loads the CSV into pandas once at startup; routers never touch pandas.
 
 ### Run the API
+
 From `backend/`:
 
 ```powershell
@@ -105,16 +117,17 @@ Open http://127.0.0.1:8000/docs for interactive documentation of every endpoint.
 If PowerShell blocks the activate script, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first.
 
 ### Endpoints
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/health` | Returns `{"status": "ok"}` |
-| GET | `/sales` | Filtered, paginated rows: `items`, `page`, `page_size`, `total` |
-| GET | `/sales/summary` | `net_value`, `quantity`, `row_count`, plus `groups` when `group_by` is set |
-| GET | `/kpis` | `net_sales`, `quantity`, `gross_sales`, `returns_value`, `return_pct`, `active_distributors`, `active_skus` |
-| GET | `/regions` | Distinct regions |
-| GET | `/brands` | Distinct brands |
-| GET | `/skus` | Distinct SKUs with name and brand |
-| GET | `/distributors` | Distinct distributors with name, region and state |
+
+| Method | Path             | Description                                                                                                 |
+| ------ | ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| GET    | `/health`        | Returns `{"status": "ok"}`                                                                                  |
+| GET    | `/sales`         | Filtered, paginated rows: `items`, `page`, `page_size`, `total`                                             |
+| GET    | `/sales/summary` | `net_value`, `quantity`, `row_count`, plus `groups` when `group_by` is set                                  |
+| GET    | `/kpis`          | `net_sales`, `quantity`, `gross_sales`, `returns_value`, `return_pct`, `active_distributors`, `active_skus` |
+| GET    | `/regions`       | Distinct regions                                                                                            |
+| GET    | `/brands`        | Distinct brands                                                                                             |
+| GET    | `/skus`          | Distinct SKUs with name and brand                                                                           |
+| GET    | `/distributors`  | Distinct distributors with name, region and state                                                           |
 
 **Filters** (on `/sales`, `/sales/summary` and `/kpis`): `region`, `state`, `brand`, `sku_code`, `channel`,
 `date_from`, `date_to` (both `YYYY-MM-DD`, inclusive) and `is_return`.
@@ -129,19 +142,25 @@ for example `/sales/summary?group_by=sku&order=desc&limit=10` for the top 10 SKU
 **Errors** always use one shape:
 
 ```json
-{"error": {"code": "VALIDATION_ERROR", "message": "page_size: Input should be less than or equal to 200"}}
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "page_size: Input should be less than or equal to 200"
+  }
+}
 ```
 
-| Status | Code | When |
-|--------|------|------|
-| 422 | `VALIDATION_ERROR` | Invalid input (bad date, unknown region/channel/group_by, page_size over 200) |
-| 404 | `SKU_NOT_FOUND` | `sku_code` filter value does not exist |
-| 404 | `NOT_FOUND` | Unknown URL |
-| 500 | `INTERNAL_ERROR` | Unexpected error (details are logged, never returned) |
+| Status | Code               | When                                                                          |
+| ------ | ------------------ | ----------------------------------------------------------------------------- |
+| 422    | `VALIDATION_ERROR` | Invalid input (bad date, unknown region/channel/group_by, page_size over 200) |
+| 404    | `SKU_NOT_FOUND`    | `sku_code` filter value does not exist                                        |
+| 404    | `NOT_FOUND`        | Unknown URL                                                                   |
+| 500    | `INTERNAL_ERROR`   | Unexpected error (details are logged, never returned)                         |
 
 CORS allows only `http://localhost:3000`.
 
 ### Test the API
+
 From `backend/` with the virtual environment active:
 
 ```powershell
@@ -156,6 +175,7 @@ To try requests by hand, open `docs/api-examples.http` in VS Code with the
 **REST Client** extension and click **Send Request** above any call.
 
 ### OpenAPI file
+
 `docs/openapi.json` is generated from the app. After changing any endpoint or model,
 regenerate it from `backend/` and commit it (a test fails if it is out of date):
 
@@ -164,14 +184,16 @@ python -m scripts.export_openapi
 ```
 
 ### Configuration
+
 Optional environment variables (defaults work out of the box):
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `INSIGHTS_SALES_CSV_PATH` | `data_pipeline/output/clean_sales.csv` | CSV the API loads |
-| `INSIGHTS_CORS_ORIGINS` | `["http://localhost:3000"]` | Allowed browser origins (JSON list) |
+| Variable                  | Default                                | Purpose                             |
+| ------------------------- | -------------------------------------- | ----------------------------------- |
+| `INSIGHTS_SALES_CSV_PATH` | `data_pipeline/output/clean_sales.csv` | CSV the API loads                   |
+| `INSIGHTS_CORS_ORIGINS`   | `["http://localhost:3000"]`            | Allowed browser origins (JSON list) |
 
 ### Backend layout
+
 ```
 backend/app/
   main.py           app, startup (loads CSV), CORS, routers
@@ -187,12 +209,14 @@ backend/scripts/    export_openapi.py
 ```
 
 ## Postgres (Week 4)
+
 The same API can read from PostgreSQL 16 instead of the CSV. Five master tables
 (`regions`, `states`, `distributors`, `brands`, `skus`) and a `sales` fact table, with
 foreign keys, NOT NULL, NUMERIC money and a CHECK that returns have negative quantity.
 Schema diagram: [`docs/erd.md`](docs/erd.md).
 
 ### Set up the database from scratch
+
 1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` (`.env` is never committed).
 2. Start Postgres 16, either way:
    - **Docker:** `docker compose up -d` (repo root)
@@ -204,12 +228,14 @@ Schema diagram: [`docs/erd.md`](docs/erd.md).
 pip install -r requirements.txt
 python -m alembic upgrade head      # 0001 tables, 0002 indexes, 0003 view v_sales_denorm, 0004 users
 python scripts/seed_db.py           # masters from Excel, sales from clean CSV; safe to re-run
+python scripts/seed_users.py        # Week 7 users (Argon2id hashes) and role_permissions; safe to re-run
 ```
 
 The seed prints: regions 4, states 12, distributors 24, brands 8, skus 23, sales 5,418,
 `SUM(net_value)` 60984552.24, returns 78. Running it again gives the same counts.
 
 ### Run the API on Postgres
+
 `REPOSITORY` picks the data source: `file` (default, the CSV) or `postgres`.
 
 ```powershell
@@ -218,6 +244,7 @@ uvicorn app.main:app --reload
 ```
 
 ### Test against Postgres
+
 The Week 3 API tests run unchanged against either source; only the fixture setup in
 `tests/conftest.py` knows about Postgres. `tests/test_database.py` checks the seeded counts,
 the view, the CHECK constraint and the foreign keys (skipped if Postgres is not reachable).
@@ -228,46 +255,51 @@ $env:REPOSITORY = "postgres"; python -m pytest    # postgres mode
 ```
 
 ### Migrations
+
 ```powershell
 python -m alembic current           # 0004 (head)
 python -m alembic downgrade base    # drop everything
 python -m alembic upgrade head      # rebuild
 ```
 
-| Migration | What it does |
-|-----------|--------------|
-| `0001_initial_schema` | Six tables, primary/foreign keys, unique natural keys, returns CHECK |
-| `0002_add_indexes` | Indexes on `sales(invoice_date)`, `sales(distributor_id)`, `sales(sku_id)` |
-| `0003` (`v_sales_denorm`) | View joining sales to distributor, state, region, SKU and brand |
-| `0004_users` | `users` and `role_permissions` tables for login and roles (Week 7) |
+| Migration                 | What it does                                                               |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `0001_initial_schema`     | Six tables, primary/foreign keys, unique natural keys, returns CHECK       |
+| `0002_add_indexes`        | Indexes on `sales(invoice_date)`, `sales(distributor_id)`, `sales(sku_id)` |
+| `0003` (`v_sales_denorm`) | View joining sales to distributor, state, region, SKU and brand            |
+| `0004_users`              | `users` and `role_permissions` tables for login and roles (Week 7)         |
 
 Index evidence (EXPLAIN ANALYZE before/after): [`docs/week04-explain.md`](docs/week04-explain.md).
 View checks: [`docs/week04-view-checks.sql`](docs/week04-view-checks.sql).
 
 ### Database settings (`.env`)
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `insights` / – / `insights_hub` | Login and database |
-| `POSTGRES_HOST` / `POSTGRES_PORT` | `localhost` / `5432` | Where Postgres runs |
-| `REPOSITORY` | `file` | `file` or `postgres` |
+
+| Variable                                              | Default                         | Purpose              |
+| ----------------------------------------------------- | ------------------------------- | -------------------- |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `insights` / – / `insights_hub` | Login and database   |
+| `POSTGRES_HOST` / `POSTGRES_PORT`                     | `localhost` / `5432`            | Where Postgres runs  |
+| `REPOSITORY`                                          | `file`                          | `file` or `postgres` |
 
 ## Frontend (Week 5)
+
 A Next.js app (TypeScript, Tailwind CSS) that shows the Sales API's data.
 Wireframes: [`docs/wireframes.md`](docs/wireframes.md).
 
 ### Pages
-| Path | What it shows |
-|------|---------------|
-| `/` | Home |
-| `/sales` | Sales table with filters and pages of 50 rows |
+
+| Path         | What it shows                                                                        |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `/`          | Home                                                                                 |
+| `/sales`     | Sales table with filters and pages of 50 rows                                        |
 | `/dashboard` | KPI tiles and 4 charts, all driven by one filter bar (region, brand, channel, dates) |
-| `/login` | Placeholder |
+| `/login`     | Placeholder                                                                          |
 
 Every filter and the page number are kept in the URL, so reloading or sharing a link
 restores the same view, for example `/sales?region=West&is_return=false&page=2`.
 The dashboard works the same way, for example `/dashboard?region=South`.
 
 ### Check and test the frontend
+
 From `frontend/`. The tests use a fake API, so the backend does not need to run.
 
 ```powershell
@@ -278,6 +310,7 @@ npm run build
 ```
 
 ### Typed API client
+
 `lib/api-types.ts` is generated from `docs/openapi.json`; never edit it by hand.
 After the OpenAPI file changes, regenerate it from `frontend/` and commit it:
 
@@ -286,15 +319,17 @@ npm run generate:api
 ```
 
 ### Configuration
+
 Set in `frontend/.env.local` (never committed; copy it from `.env.example`):
 
-| Variable | Example | Purpose |
-|----------|---------|---------|
+| Variable              | Example                 | Purpose                  |
+| --------------------- | ----------------------- | ------------------------ |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Address of the Sales API |
 
 Restart `npm run dev` after changing it.
 
 ### Frontend layout
+
 ```
 frontend/
   app/              pages: home, sales, dashboard, login
@@ -310,6 +345,7 @@ frontend/
 ```
 
 ## Branch Rules
+
 - `main`: stable, release-ready code only. No direct commits.
 - `dev`: integration branch. All work is merged here through Pull Requests.
 - Work branches are created from `dev`, using these prefixes:
@@ -321,19 +357,21 @@ frontend/
 - Never commit `.env`, `venv/`, `node_modules/` or any credentials.
 
 ## Commit Rules (Conventional Commits)
+
 Format: `<type>(optional scope): <short description>`
 
-| Type | Use for |
-|------|---------|
-| `feat` | a new feature |
-| `fix` | a bug fix |
-| `docs` | documentation only |
-| `style` | formatting, no logic change |
+| Type       | Use for                                    |
+| ---------- | ------------------------------------------ |
+| `feat`     | a new feature                              |
+| `fix`      | a bug fix                                  |
+| `docs`     | documentation only                         |
+| `style`    | formatting, no logic change                |
 | `refactor` | code change that is not a fix or a feature |
-| `test` | adding or updating tests |
-| `chore` | tooling, config, dependencies |
+| `test`     | adding or updating tests                   |
+| `chore`    | tooling, config, dependencies              |
 
 Examples:
+
 - `feat(backend): add fiscal_year helper`
 - `docs: add prerequisites to README`
 - `chore: add pre-commit hook with ruff and black`
