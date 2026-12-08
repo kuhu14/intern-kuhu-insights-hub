@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DataTable, type TableState } from "@/components/DataTable";
 import { FilterBar } from "@/components/FilterBar";
 import { Pagination } from "@/components/Pagination";
+import { hasPermission, useSession } from "@/components/SessionContext";
 import { api, ApiError, type SalesPage } from "@/lib/api";
 import {
   DEFAULT_SORT,
@@ -56,6 +57,10 @@ function clearFilters() {
 }
 
 function friendlyMessage(error: unknown): string {
+  // Not allowed (e.g. a region outside the user's scope): the API says why.
+  if (error instanceof ApiError && error.status === 403) {
+    return error.message;
+  }
   if (error instanceof ApiError && error.status === 422) {
     return "These filters are not valid. Check that the From date is not after the To date.";
   }
@@ -81,6 +86,7 @@ export function SalesView() {
   const [brands, setBrands] = useState<string[]>([]);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const canExport = hasPermission(useSession(), "export_data");
 
   const filterKey = toSalesSearch({ filters, page: 1, sort });
   const requestKey = `${toSalesSearch({ filters, page, sort })}#${attempt}`;
@@ -146,6 +152,17 @@ export function SalesView() {
         onChange={changeFilters}
         onClear={clearFilters}
       />
+
+      {/* Only for roles with export_data; the API checks it again. */}
+      {canExport ? (
+        <a
+          href={api.salesExportUrl({ ...filters, ...toSortQuery(sort) })}
+          download
+          className="self-start rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+        >
+          Download CSV
+        </a>
+      ) : null}
 
       <p
         ref={statusRef}

@@ -73,7 +73,7 @@ cd ..
 # Frontend
 cd frontend
 npm ci
-Copy-Item .env.example .env.local    # sets NEXT_PUBLIC_API_URL
+Copy-Item .env.example .env.local    # sets API_URL
 cd ..
 ```
 
@@ -287,12 +287,13 @@ Wireframes: [`docs/wireframes.md`](docs/wireframes.md).
 
 ### Pages
 
-| Path         | What it shows                                                                        |
-| ------------ | ------------------------------------------------------------------------------------ |
-| `/`          | Home                                                                                 |
-| `/sales`     | Sales table with filters and pages of 50 rows                                        |
-| `/dashboard` | KPI tiles and 4 charts, all driven by one filter bar (region, brand, channel, dates) |
-| `/login`     | Placeholder                                                                          |
+| Path           | What it shows                                                                        |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `/`            | Home                                                                                 |
+| `/sales`       | Sales table with filters and pages of 50 rows                                        |
+| `/dashboard`   | KPI tiles and 4 charts, all driven by one filter bar (region, brand, channel, dates) |
+| `/login`       | Log in; every other page sends you here first if you are not logged in               |
+| `/admin/users` | User list with Enable / Disable (only shown to roles with `manage_users`)            |
 
 Every filter and the page number are kept in the URL, so reloading or sharing a link
 restores the same view, for example `/sales?region=West&is_return=false&page=2`.
@@ -322,9 +323,9 @@ npm run generate:api
 
 Set in `frontend/.env.local` (never committed; copy it from `.env.example`):
 
-| Variable              | Example                 | Purpose                  |
-| --------------------- | ----------------------- | ------------------------ |
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Address of the Sales API |
+| Variable  | Example                 | Purpose                                            |
+| --------- | ----------------------- | -------------------------------------------------- |
+| `API_URL` | `http://localhost:8000` | Address of the Sales API (used by the server only) |
 
 Restart `npm run dev` after changing it.
 
@@ -336,13 +337,41 @@ frontend/
   components/       AppShell, FilterBar, DateInput, DataTable, Pagination, SalesView,
                     DashboardView, KpiTiles
   components/charts/  ChartCard and the 4 dashboard charts
-  lib/api.ts        typed API client
+  app/api/          route handlers: auth/login, auth/logout, backend/[...path]
+  proxy.ts          route guard: no session cookie -> /login
+  lib/api.ts        typed API client (calls /api/backend; a 401 -> /login)
+  lib/backend.ts    server-only: API address, session cookie settings
   lib/api-types.ts  types generated from docs/openapi.json
   lib/salesFilters.ts, lib/dashboardFilters.ts  read and write the filters in the URL
   lib/format.ts     rupee, lakh/crore, count and percent formatting
   lib/useApiData.ts one fetch per widget, with cancel and Retry
   warmup/           formatInr (Week 1)
 ```
+
+### Login and sessions (Week 7)
+
+The browser never talks to the API directly and never sees the access token:
+
+1. The login form posts to `/api/auth/login`, a Next.js route handler. It checks the
+   password with the API's `POST /auth/login` and stores the token in an **httpOnly**
+   cookie (`ih_session`, `SameSite=Lax`, `Secure` in production, 30 minutes like the token).
+2. Pages call `/api/backend/...`. That route handler reads the cookie and calls the API
+   with `Authorization: Bearer <token>`. The API checks the token, the role's permissions
+   and the user's region/brand scope on every request.
+3. `proxy.ts` sends any page request without the cookie to `/login?next=<page>`.
+   Any 401 from the API (expired or tampered token) deletes the cookie and also
+   goes to `/login`. **Log out** deletes the cookie.
+4. The menu hides Users without `manage_users`, and the Sales page hides
+   **Download CSV** without `export_data`. Hiding is only for a tidy screen: the
+   API refuses those calls anyway (403).
+
+**Why an httpOnly cookie beats localStorage.** Any JavaScript running on the page can
+read localStorage, so one cross-site scripting (XSS) bug, or one bad npm package, can
+copy the token and use it from anywhere until it expires. An httpOnly cookie cannot be
+read by JavaScript at all (`document.cookie` does not show it); the browser only sends
+it back to our own server. `SameSite=Lax` stops other sites from sending it with
+POST/PATCH requests (CSRF), and `Secure` keeps it off plain HTTP. The token also never
+appears in page code, URLs or logs in the browser.
 
 ## Branch Rules
 
