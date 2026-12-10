@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -9,6 +10,10 @@ from app.errors import register_exception_handlers
 from app.repositories.factory import build_sales_repository
 from app.routers import admin, auth, health, kpis, master_data, sales
 
+# Show INFO lines from our own modules (LLM token/time logs, admin audit).
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
