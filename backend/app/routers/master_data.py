@@ -2,12 +2,18 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 
-from app.dependencies import get_sales_service
+from app.dependencies import get_current_user, get_sales_service
 from app.schemas.enums import Region
+from app.schemas.errors import AUTH_ERROR_RESPONSES
 from app.schemas.master_data import Distributor, Sku
 from app.services.sales_service import SalesService
 
-router = APIRouter(tags=["master data"])
+# Needs a logged-in user (401 without a valid token).
+router = APIRouter(
+    tags=["master data"],
+    responses=AUTH_ERROR_RESPONSES,
+    dependencies=[Depends(get_current_user)],
+)
 
 ServiceDep = Annotated[SalesService, Depends(get_sales_service)]
 

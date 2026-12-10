@@ -17,3 +17,9 @@ ERROR_RESPONSES: dict[int | str, dict] = {
     404: {"model": ErrorResponse, "description": "Not found"},
     422: {"model": ErrorResponse, "description": "Invalid input"},
 }
+
+# Every data endpoint needs a login (Week 7).
+AUTH_ERROR_RESPONSES: dict[int | str, dict] = {
+    401: {"model": ErrorResponse, "description": "Missing, expired or invalid token"},
+    403: {"model": ErrorResponse, "description": "Not allowed for this user"},
+}

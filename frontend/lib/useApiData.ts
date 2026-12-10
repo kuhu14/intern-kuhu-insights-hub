@@ -7,6 +7,10 @@ export type ApiState<T> =
   | { status: "ready"; data: T };
 
 function friendlyMessage(error: unknown): string {
+  // Not allowed (e.g. a region outside the user's scope): the API says why.
+  if (error instanceof ApiError && error.status === 403) {
+    return error.message;
+  }
   if (error instanceof ApiError && error.status === 422) {
     return "These filters are not valid. Check that the From date is not after the To date.";
   }

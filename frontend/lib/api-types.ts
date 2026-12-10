@@ -24,6 +24,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Log in and get an access token
+     * @description Send the token back as `Authorization: Bearer <access_token>`. It lasts 30 minutes.
+     *
+     *     5 wrong passwords for one username within a minute block that username for
+     *     the rest of the minute (429).
+     */
+    post: operations["login_auth_login_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/auth/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The logged-in user and their permissions */
+    get: operations["me_auth_me_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/sales": {
     parameters: {
       query?: never;
@@ -56,6 +96,27 @@ export interface paths {
      * @description Total net_value, quantity and row_count, plus groups when group_by is set.
      */
     get: operations["sales_summary_sales_summary_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sales/export.csv": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download matching sales as CSV
+     * @description Every row matching the /sales filters, as a CSV file. Needs the
+     *     export_data permission (403 for analysts and viewers).
+     */
+    get: operations["export_sales_csv_sales_export_csv_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -164,6 +225,44 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/users": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Every user (never a password or hash) */
+    get: operations["list_users_admin_users_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/users/{user_id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Enable or disable a user
+     * @description A disabled user gets 403 on their next request, even with a token that has
+     *     not expired yet. You cannot disable yourself (403 CANNOT_DISABLE_SELF).
+     */
+    patch: operations["set_user_status_admin_users__user_id__status_patch"];
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -253,6 +352,31 @@ export interface components {
        * @description SKUs with at least one row
        */
       active_skus: number;
+    };
+    /** LoginRequest */
+    LoginRequest: {
+      /**
+       * Username
+       * @example rm_north
+       */
+      username: string;
+      /** Password */
+      password: string;
+    };
+    /** MeResponse */
+    MeResponse: {
+      user: components["schemas"]["UserOut"];
+      /**
+       * Permissions
+       * @description What the user's role allows, e.g. export_data
+       */
+      permissions: (
+        | "view_dashboard"
+        | "view_sales"
+        | "export_data"
+        | "use_ai_chat"
+        | "manage_users"
+      )[];
     };
     /**
      * Region
@@ -344,6 +468,17 @@ export interface components {
      * @enum {string}
      */
     SortOrder: "asc" | "desc";
+    /**
+     * StatusUpdate
+     * @description Body for PATCH /admin/users/{user_id}/status.
+     */
+    StatusUpdate: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "active" | "disabled";
+    };
     /** SummaryGroup */
     SummaryGroup: {
       /**
@@ -362,6 +497,53 @@ export interface components {
       quantity: number;
       /** Row Count */
       row_count: number;
+    };
+    /** TokenResponse */
+    TokenResponse: {
+      /** Access Token */
+      access_token: string;
+      /**
+       * Token Type
+       * @default bearer
+       * @constant
+       */
+      token_type: "bearer";
+      /**
+       * Expires In
+       * @description Seconds until the token expires (1800)
+       */
+      expires_in: number;
+    };
+    /**
+     * UserOut
+     * @description A user as the API shows it. There is deliberately no password field.
+     */
+    UserOut: {
+      /** User Id */
+      user_id: number;
+      /** Username */
+      username: string;
+      /** Full Name */
+      full_name: string;
+      /** Email */
+      email: string;
+      /** Role */
+      role: string;
+      /**
+       * Region Scope
+       * @description null = every region
+       */
+      region_scope: string | null;
+      /**
+       * Brand Scope
+       * @description null = every brand
+       */
+      brand_scope: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "active" | "disabled";
     };
   };
   responses: never;
@@ -388,6 +570,104 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HealthResponse"];
+        };
+      };
+    };
+  };
+  login_auth_login_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoginRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TokenResponse"];
+        };
+      };
+      /** @description Wrong username or password */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Account disabled */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Too many failed logins */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  me_auth_me_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeResponse"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Account disabled */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -433,6 +713,24 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SalesPage"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Not found */
@@ -496,6 +794,101 @@ export interface operations {
           "application/json": components["schemas"]["SalesSummary"];
         };
       };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  export_sales_csv_sales_export_csv_get: {
+    parameters: {
+      query?: {
+        /** @description Region to filter by */
+        region?: components["schemas"]["Region"] | null;
+        /** @description State, e.g. Bihar */
+        state?: string | null;
+        /** @description Brand, e.g. Navratna */
+        brand?: string | null;
+        /** @description SKU code, e.g. EM-1003 */
+        sku_code?: string | null;
+        /** @description Sales channel */
+        channel?: components["schemas"]["Channel"] | null;
+        /** @description Start date (YYYY-MM-DD), inclusive */
+        date_from?: string | null;
+        /** @description End date (YYYY-MM-DD), inclusive */
+        date_to?: string | null;
+        /** @description true = only returns, false = only sales */
+        is_return?: boolean | null;
+        /** @description Column to sort the rows by */
+        sort_by?: components["schemas"]["SaleSortField"];
+        /** @description asc = smallest, earliest or A first */
+        order?: components["schemas"]["SortOrder"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description CSV file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/csv": unknown;
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
       /** @description Not found */
       404: {
         headers: {
@@ -534,6 +927,24 @@ export interface operations {
           "application/json": components["schemas"]["Region"][];
         };
       };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
     };
   };
   list_brands_brands_get: {
@@ -552,6 +963,24 @@ export interface operations {
         };
         content: {
           "application/json": string[];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -574,6 +1003,24 @@ export interface operations {
           "application/json": components["schemas"]["Sku"][];
         };
       };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
     };
   };
   list_distributors_distributors_get: {
@@ -592,6 +1039,24 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Distributor"][];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -629,6 +1094,124 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Kpis"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_users_admin_users_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UserOut"][];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  set_user_status_admin_users__user_id__status_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        user_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StatusUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UserOut"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Not found */

@@ -23,7 +23,7 @@ from sqlalchemy import (
 )
 
 from app.db.models import Brand, Distributor, Region, Sku, State
-from app.repositories.sales_repository import SalesFilters
+from app.repositories.sales_repository import DataScope, SalesFilters
 
 # The view is not a model (Alembic must not try to create it), so describe the
 # columns we read from it here.
@@ -90,7 +90,13 @@ class PostgresSalesRepository:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def _where(self, query: Select, filters: SalesFilters) -> Select:
+    def _where(self, query: Select, filters: SalesFilters, scope: DataScope) -> Select:
+        # The user's scope first: every sales query goes through here.
+        if scope.region is not None:
+            query = query.where(v_sales.c.region == scope.region)
+        if scope.brand is not None:
+            query = query.where(v_sales.c.brand == scope.brand)
+
         for name in ("region", "state", "brand", "sku_code", "channel"):
             value = getattr(filters, name)
             if value is not None:
@@ -110,6 +116,7 @@ class PostgresSalesRepository:
     def filter(
         self,
         filters: SalesFilters,
+        scope: DataScope,
         page: int = 1,
         page_size: int = 50,
         sort_by: str = "invoice_date",
@@ -128,9 +135,13 @@ class PostgresSalesRepository:
             sort_keys.append(v_sales.c.invoice_date)
         sort_keys.append(v_sales.c.invoice_no)
 
-        count_query = self._where(select(func.count()).select_from(v_sales), filters)
+        count_query = self._where(
+            select(func.count()).select_from(v_sales), filters, scope
+        )
         page_query = (
-            self._where(select(*(v_sales.c[name] for name in SALE_COLUMNS)), filters)
+            self._where(
+                select(*(v_sales.c[name] for name in SALE_COLUMNS)), filters, scope
+            )
             # Stable order so pagination always returns the same rows per page.
             .order_by(*sort_keys)
             .limit(page_size)
@@ -155,6 +166,7 @@ class PostgresSalesRepository:
     def aggregate(
         self,
         filters: SalesFilters,
+        scope: DataScope,
         group_by: str | None = None,
         order: str | None = None,
         limit: int | None = None,
@@ -169,7 +181,9 @@ class PostgresSalesRepository:
             func.coalesce(func.sum(v_sales.c.qty), 0).label("quantity"),
             func.count().label("row_count"),
         ]
-        totals_query = self._where(select(*measures).select_from(v_sales), filters)
+        totals_query = self._where(
+            select(*measures).select_from(v_sales), filters, scope
+        )
 
         with self._engine.connect() as conn:
             totals = conn.execute(totals_query).one()
@@ -194,7 +208,9 @@ class PostgresSalesRepository:
                     sort_keys.insert(0, net_value.asc())
                 groups_query = (
                     self._where(
-                        select(key, label, *measures).select_from(v_sales), filters
+                        select(key, label, *measures).select_from(v_sales),
+                        filters,
+                        scope,
                     )
                     .group_by(key)
                     .order_by(*sort_keys)
@@ -213,7 +229,7 @@ class PostgresSalesRepository:
 
         return result
 
-    def kpis(self, filters: SalesFilters) -> dict[str, Any]:
+    def kpis(self, filters: SalesFilters, scope: DataScope) -> dict[str, Any]:
         """Return the dashboard's headline numbers for the filtered rows."""
         net_value = v_sales.c.net_value
         query = self._where(
@@ -230,6 +246,7 @@ class PostgresSalesRepository:
                 func.count(v_sales.c.sku_code.distinct()).label("active_skus"),
             ).select_from(v_sales),
             filters,
+            scope,
         )
         with self._engine.connect() as conn:
             row = conn.execute(query).one()
@@ -248,26 +265,32 @@ class PostgresSalesRepository:
         with self._engine.connect() as conn:
             return conn.scalar(query) is not None
 
-    def regions(self) -> list[str]:
+    def regions(self, scope: DataScope) -> list[str]:
         query = select(Region.region_name).order_by(_sorted(Region.region_name))
+        if scope.region is not None:
+            query = query.where(Region.region_name == scope.region)
         with self._engine.connect() as conn:
             return list(conn.scalars(query))
 
-    def brands(self) -> list[str]:
+    def brands(self, scope: DataScope) -> list[str]:
         query = select(Brand.brand_name).order_by(_sorted(Brand.brand_name))
+        if scope.brand is not None:
+            query = query.where(Brand.brand_name == scope.brand)
         with self._engine.connect() as conn:
             return list(conn.scalars(query))
 
-    def skus(self) -> list[dict[str, Any]]:
+    def skus(self, scope: DataScope) -> list[dict[str, Any]]:
         query = (
             select(Sku.sku_code, Sku.sku_name, Brand.brand_name.label("brand"))
             .join(Brand, Sku.brand_id == Brand.brand_id)
             .order_by(_sorted(Sku.sku_code))
         )
+        if scope.brand is not None:
+            query = query.where(Brand.brand_name == scope.brand)
         with self._engine.connect() as conn:
             return [dict(row) for row in conn.execute(query).mappings()]
 
-    def distributors(self) -> list[dict[str, Any]]:
+    def distributors(self, scope: DataScope) -> list[dict[str, Any]]:
         query = (
             select(
                 Distributor.distributor_code.label("dist_code"),
@@ -279,5 +302,7 @@ class PostgresSalesRepository:
             .join(Region, State.region_id == Region.region_id)
             .order_by(_sorted(Distributor.distributor_code))
         )
+        if scope.region is not None:
+            query = query.where(Region.region_name == scope.region)
         with self._engine.connect() as conn:
             return [dict(row) for row in conn.execute(query).mappings()]

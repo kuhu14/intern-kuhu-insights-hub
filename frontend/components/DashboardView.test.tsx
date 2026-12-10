@@ -25,7 +25,7 @@ let requests: string[];
 
 /** A fake API. South has smaller numbers than all regions together. */
 async function fakeFetch(input: string) {
-  const url = new URL(input);
+  const url = new URL(input.replace("/api/backend", ""), "http://localhost");
   requests.push(url.pathname + url.search);
   const south = url.searchParams.get("region") === "South";
 

@@ -40,7 +40,10 @@ let apiIsDown: boolean;
 
 /** A fake API: 1,359 rows for West, none from 2030, otherwise 5,418. */
 async function fakeFetch(input: string) {
-  const { pathname, searchParams } = new URL(input);
+  const { pathname, searchParams } = new URL(
+    input.replace("/api/backend", ""),
+    "http://localhost",
+  );
   if (pathname === "/sales") salesRequests.push(searchParams);
   if (apiIsDown) throw new TypeError("Failed to fetch");
   if (pathname === "/brands") return Response.json(["Navratna", "Zandu"]);

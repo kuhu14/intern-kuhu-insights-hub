@@ -4,7 +4,7 @@ import {
   DashboardView,
   DashboardViewFallback,
 } from "@/components/DashboardView";
-import { api } from "@/lib/api";
+import { serverGet } from "@/lib/backend";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -27,6 +27,7 @@ export default function DashboardPage() {
  */
 async function DashboardWithBrands() {
   // Without the list the Brand filter only offers "All"; the rest still works.
-  const brands = await api.brands().catch(() => []);
+  // Runs on the server, so it sends the token from the session cookie itself.
+  const brands = await serverGet<string[]>("/brands").catch(() => []);
   return <DashboardView brands={brands} />;
 }

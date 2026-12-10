@@ -33,6 +33,18 @@ class SalesFilters:
     is_return: bool | None = None
 
 
+@dataclass(frozen=True)
+class DataScope:
+    """The rows a user may see, from their region_scope and brand_scope.
+
+    None means no limit on that column; DataScope() sees everything. Every
+    repository method takes one, so no query can forget it.
+    """
+
+    region: str | None = None
+    brand: str | None = None
+
+
 class SalesRepository:
     """The only place in the app that touches pandas or the CSV file."""
 
@@ -44,8 +56,17 @@ class SalesRepository:
         # Stable order so pagination always returns the same rows per page.
         self._df = df.sort_values(["invoice_date", "invoice_no"]).reset_index(drop=True)
 
-    def _apply_filters(self, filters: SalesFilters) -> pd.DataFrame:
+    def _scoped(self, scope: DataScope) -> pd.DataFrame:
+        """Only the rows inside the user's scope. Every query starts here."""
         df = self._df
+        if scope.region is not None:
+            df = df[df["region"] == scope.region]
+        if scope.brand is not None:
+            df = df[df["brand"] == scope.brand]
+        return df
+
+    def _apply_filters(self, filters: SalesFilters, scope: DataScope) -> pd.DataFrame:
+        df = self._scoped(scope)
         mask = pd.Series(True, index=df.index)
 
         for column in ("region", "state", "brand", "sku_code", "channel"):
@@ -66,6 +87,7 @@ class SalesRepository:
     def filter(
         self,
         filters: SalesFilters,
+        scope: DataScope,
         page: int = 1,
         page_size: int = 50,
         sort_by: str = "invoice_date",
@@ -76,7 +98,7 @@ class SalesRepository:
         All matching rows are sorted before paging. Ties are broken by date and
         then invoice number, so every row appears on exactly one page.
         """
-        matched = self._apply_filters(filters)
+        matched = self._apply_filters(filters, scope)
         total = len(matched)
         if (sort_by, order) != ("invoice_date", "asc"):
             keys = list(dict.fromkeys([sort_by, "invoice_date", "invoice_no"]))
@@ -94,6 +116,7 @@ class SalesRepository:
     def aggregate(
         self,
         filters: SalesFilters,
+        scope: DataScope,
         group_by: str | None = None,
         order: str | None = None,
         limit: int | None = None,
@@ -103,7 +126,7 @@ class SalesRepository:
         Groups are sorted by key, or by net_value when order is "asc" or "desc".
         limit keeps only the first N groups after sorting.
         """
-        matched = self._apply_filters(filters)
+        matched = self._apply_filters(filters, scope)
         result: dict[str, Any] = {
             "net_value": round(float(matched["net_value"].sum()), 2),
             "quantity": float(matched["qty"].sum()),
@@ -144,9 +167,9 @@ class SalesRepository:
 
         return result
 
-    def kpis(self, filters: SalesFilters) -> dict[str, Any]:
+    def kpis(self, filters: SalesFilters, scope: DataScope) -> dict[str, Any]:
         """Return the dashboard's headline numbers for the filtered rows."""
-        matched = self._apply_filters(filters)
+        matched = self._apply_filters(filters, scope)
         returns = matched["is_return"]
         return {
             "net_sales": round(float(matched["net_value"].sum()), 2),
@@ -163,18 +186,20 @@ class SalesRepository:
     def sku_exists(self, sku_code: str) -> bool:
         return bool((self._df["sku_code"] == sku_code).any())
 
-    def _distinct(self, columns: list[str]) -> list[dict[str, Any]]:
-        unique_rows = self._df[columns].drop_duplicates().sort_values(columns)
+    def _distinct(self, columns: list[str], scope: DataScope) -> list[dict[str, Any]]:
+        df = self._scoped(scope)
+        unique_rows = df[columns].drop_duplicates().sort_values(columns)
         return unique_rows.to_dict(orient="records")
 
-    def regions(self) -> list[str]:
-        return [row["region"] for row in self._distinct(["region"])]
+    def regions(self, scope: DataScope) -> list[str]:
+        return [row["region"] for row in self._distinct(["region"], scope)]
 
-    def brands(self) -> list[str]:
-        return [row["brand"] for row in self._distinct(["brand"])]
+    def brands(self, scope: DataScope) -> list[str]:
+        return [row["brand"] for row in self._distinct(["brand"], scope)]
 
-    def skus(self) -> list[dict[str, Any]]:
-        return self._distinct(["sku_code", "sku_name", "brand"])
+    def skus(self, scope: DataScope) -> list[dict[str, Any]]:
+        return self._distinct(["sku_code", "sku_name", "brand"], scope)
 
-    def distributors(self) -> list[dict[str, Any]]:
-        return self._distinct(["dist_code", "distributor_name", "region", "state"])
+    def distributors(self, scope: DataScope) -> list[dict[str, Any]]:
+        columns = ["dist_code", "distributor_name", "region", "state"]
+        return self._distinct(columns, scope)

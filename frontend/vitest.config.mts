@@ -6,6 +6,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
-    env: { NEXT_PUBLIC_API_URL: "http://api.test" },
+    env: { API_URL: "http://api.test" },
   },
 });

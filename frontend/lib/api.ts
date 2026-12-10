@@ -1,3 +1,4 @@
+import { redirectToLogin } from "@/lib/auth";
 import type { components, paths } from "./api-types";
 
 type Schemas = components["schemas"];
@@ -11,8 +12,20 @@ export type SalesSummary = Schemas["SalesSummary"];
 export type Sku = Schemas["Sku"];
 export type Distributor = Schemas["Distributor"];
 export type Kpis = Schemas["Kpis"];
+export type Me = Schemas["MeResponse"];
+export type User = Schemas["UserOut"];
+export type UserStatus = User["status"];
+export type Permission = Me["permissions"][number];
 
-type Path = keyof paths;
+// Only GET paths that answer with JSON: not POST /auth/login (called from the
+// server) and not the CSV download.
+type Path = {
+  [P in keyof paths]: paths[P] extends {
+    get: { responses: { 200: { content: { "application/json": unknown } } } };
+  }
+    ? P
+    : never;
+}[keyof paths];
 type Query<P extends Path> = paths[P]["get"]["parameters"]["query"];
 type Body<P extends Path> =
   paths[P]["get"]["responses"][200]["content"]["application/json"];
@@ -20,6 +33,13 @@ type Body<P extends Path> =
 export type SalesQuery = NonNullable<Query<"/sales">>;
 export type SummaryQuery = NonNullable<Query<"/sales/summary">>;
 export type KpisQuery = NonNullable<Query<"/kpis">>;
+export type ExportQuery = NonNullable<
+  paths["/sales/export.csv"]["get"]["parameters"]["query"]
+>;
+
+// Requests go to our own Next.js route handler, which adds the token from the
+// httpOnly session cookie and passes them on to the API.
+const API_BASE = "/api/backend";
 
 /** A failed API call. `status` is 0 when the API could not be reached. */
 export class ApiError extends Error {
@@ -49,15 +69,7 @@ function isErrorResponse(body: unknown): body is Schemas["ErrorResponse"] {
   );
 }
 
-function buildUrl(path: Path, query: object = {}): string {
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL;
-  if (!baseUrl) {
-    throw new ApiError(
-      0,
-      "API_URL_MISSING",
-      "NEXT_PUBLIC_API_URL is not set. Copy .env.example to .env.local.",
-    );
-  }
+function buildUrl(path: keyof paths, query: object = {}): string {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
     // Skip filters that are not set; keep real values such as `false`.
@@ -66,45 +78,53 @@ function buildUrl(path: Path, query: object = {}): string {
     }
   }
   const queryString = params.toString();
-  const url = `${baseUrl.replace(/\/+$/, "")}${path}`;
+  const url = `${API_BASE}${path}`;
   return queryString ? `${url}?${queryString}` : url;
 }
 
-async function get<P extends Path>(
-  path: P,
-  query?: Query<P>,
-  signal?: AbortSignal,
-): Promise<Body<P>> {
-  const url = buildUrl(path, query);
-
+async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   let body: unknown;
   try {
-    response = await fetch(url, { signal });
+    response = await fetch(url, init);
     // An error page may not be JSON; the status code is enough in that case.
     body = response.ok
       ? await response.json()
       : await response.json().catch(() => null);
   } catch (error) {
     // A cancelled request is not a failure, so pass it on unchanged.
-    if (signal?.aborted) throw error;
+    if (init.signal?.aborted) throw error;
     throw new ApiError(0, "NETWORK_ERROR", "The API could not be reached.");
   }
 
   if (!response.ok) {
-    if (isErrorResponse(body)) {
-      throw new ApiError(response.status, body.error.code, body.error.message);
+    const error = isErrorResponse(body)
+      ? new ApiError(response.status, body.error.code, body.error.message)
+      : new ApiError(
+          response.status,
+          "HTTP_ERROR",
+          `The API returned status ${response.status}.`,
+        );
+    // Not logged in any more (expired or tampered token, or the account was
+    // disabled): go to the login page.
+    if (error.status === 401 || error.code === "ACCOUNT_DISABLED") {
+      redirectToLogin();
     }
-    throw new ApiError(
-      response.status,
-      "HTTP_ERROR",
-      `The API returned status ${response.status}.`,
-    );
+    throw error;
   }
-  return body as Body<P>;
+  return body as T;
+}
+
+function get<P extends Path>(
+  path: P,
+  query?: Query<P>,
+  signal?: AbortSignal,
+): Promise<Body<P>> {
+  return request<Body<P>>(buildUrl(path, query), { signal });
 }
 
 export const api = {
+  me: (signal?: AbortSignal) => get("/auth/me", undefined, signal),
   sales: (query?: SalesQuery, signal?: AbortSignal) =>
     get("/sales", query, signal),
   salesSummary: (query?: SummaryQuery, signal?: AbortSignal) =>
@@ -116,4 +136,13 @@ export const api = {
   skus: (signal?: AbortSignal) => get("/skus", undefined, signal),
   distributors: (signal?: AbortSignal) =>
     get("/distributors", undefined, signal),
+  users: (signal?: AbortSignal) => get("/admin/users", undefined, signal),
+  setUserStatus: (userId: number, status: UserStatus) =>
+    request<User>(`${API_BASE}/admin/users/${userId}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+  /** A link that downloads the matching sales as a CSV file. */
+  salesExportUrl: (query?: ExportQuery) => buildUrl("/sales/export.csv", query),
 };
