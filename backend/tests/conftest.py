@@ -1,0 +1,141 @@
+"""Shared test fixtures.
+
+The Week 3 API tests use `client`. Which data source it reads comes from the
+REPOSITORY setting, so the same tests run against either one:
+
+    python -m pytest                           # REPOSITORY=file (the CSV, default)
+    $env:REPOSITORY = "postgres"; python -m pytest
+
+The Week 4 database tests use `db_conn` and are skipped if Postgres is not reachable.
+
+Week 7: every data endpoint needs a login, and users live in Postgres, so the
+tests need Postgres with the users seeded even in file mode. `client` is logged
+in as admin01 (no scope, sees everything); `anon_client` sends no token.
+"""
+
+import os
+from collections.abc import Callable, Iterator
+
+# Tests sign tokens with their own secret, never the real one in .env.
+# Set before app.config is imported; a JWT_SECRET already in the environment wins.
+os.environ.setdefault(
+    "JWT_SECRET", "test-only-secret-not-used-anywhere-real-0123456789"
+)
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import Connection, Engine, text  # noqa: E402
+from sqlalchemy.exc import OperationalError, ProgrammingError  # noqa: E402
+
+from app.config import settings  # noqa: E402
+from app.main import app  # noqa: E402
+from app.security import create_access_token  # noqa: E402
+
+EXPECTED_SALES_ROWS = 5418
+SETUP_HINT = (
+    "Start Postgres, then from backend/ run:\n"
+    "  python -m alembic upgrade head\n"
+    "  python scripts/seed_db.py\n"
+    "  python scripts/seed_users.py"
+)
+
+
+def _database_engine() -> Engine | None:
+    """Return the app's engine if Postgres answers, otherwise None."""
+    from app.db.session import engine
+
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except OperationalError:
+        return None
+    return engine
+
+
+def _require_seeded_database() -> None:
+    """Stop the run with a clear message if Postgres mode cannot work."""
+    engine = _database_engine()
+    if engine is None:
+        pytest.exit(f"REPOSITORY=postgres but Postgres is not reachable.\n{SETUP_HINT}")
+    try:
+        with engine.connect() as conn:
+            rows = conn.scalar(text("SELECT COUNT(*) FROM v_sales_denorm"))
+    except ProgrammingError:
+        pytest.exit(f"The view v_sales_denorm does not exist.\n{SETUP_HINT}")
+    if rows != EXPECTED_SALES_ROWS:
+        pytest.exit(
+            f"Expected {EXPECTED_SALES_ROWS} sales in Postgres, found {rows}.\n"
+            f"{SETUP_HINT}"
+        )
+
+
+def _require_seeded_users() -> dict[str, int]:
+    """Return username -> user_id, or stop the run if there are no users."""
+    engine = _database_engine()
+    if engine is None:
+        pytest.exit(f"Logins need Postgres, which is not reachable.\n{SETUP_HINT}")
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT username, user_id FROM users")).all()
+    except ProgrammingError:
+        pytest.exit(f"The users table does not exist.\n{SETUP_HINT}")
+    if not rows:
+        pytest.exit(f"No users in Postgres.\n{SETUP_HINT}")
+    return dict(rows)
+
+
+@pytest.fixture(scope="session")
+def auth_headers() -> Callable[[str], dict[str, str]]:
+    """auth_headers("rm_north") -> an Authorization header for that user.
+
+    Makes the token directly (no password needed), signed with the test secret.
+    """
+    user_ids = _require_seeded_users()
+
+    def headers_for(username: str) -> dict[str, str]:
+        token = create_access_token(user_ids[username])
+        return {"Authorization": f"Bearer {token}"}
+
+    return headers_for
+
+
+@pytest.fixture(scope="session")
+def client(auth_headers) -> Iterator[TestClient]:
+    """One client for the whole run, logged in as admin01, who sees all data.
+
+    `with` runs startup so the data loads. A request can still send its own
+    Authorization header to act as someone else.
+    """
+    if settings.repository == "postgres":
+        _require_seeded_database()
+    with TestClient(app, headers=auth_headers("admin01")) as test_client:
+        yield test_client
+
+
+@pytest.fixture(scope="session")
+def anon_client() -> Iterator[TestClient]:
+    """A client that sends no token, to check that routes refuse it."""
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture(scope="session")
+def db_engine() -> Engine:
+    engine = _database_engine()
+    if engine is None:
+        pytest.skip(f"Postgres is not reachable.\n{SETUP_HINT}")
+    return engine
+
+
+@pytest.fixture
+def db_conn(db_engine: Engine) -> Iterator[Connection]:
+    """A connection inside a transaction that is always rolled back.
+
+    Tests can insert rows freely; nothing they do is saved to the database.
+    """
+    with db_engine.connect() as conn:
+        transaction = conn.begin()
+        try:
+            yield conn
+        finally:
+            transaction.rollback()

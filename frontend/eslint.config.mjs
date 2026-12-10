@@ -1,16 +1,24 @@
-// ESLint flat config for the TypeScript frontend.
-import js from "@eslint/js";
-import globals from "globals";
-import tseslint from "typescript-eslint";
+// ESLint flat config: Next.js + TypeScript rules; Prettier handles formatting.
+import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
+import prettier from "eslint-config-prettier/flat";
 
-export default tseslint.config(
-  { ignores: ["node_modules/", ".next/", "dist/", "coverage/"] },
-  js.configs.recommended,
-  ...tseslint.configs.recommended,
+export default defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  prettier,
   {
-    files: ["**/*.{ts,tsx,js,mjs}"],
-    languageOptions: {
-      globals: { ...globals.browser, ...globals.node },
+    rules: {
+      // Week 5 rule: no `any` types anywhere.
+      "@typescript-eslint/no-explicit-any": "error",
     },
   },
-);
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "coverage/**",
+    "next-env.d.ts",
+  ]),
+]);

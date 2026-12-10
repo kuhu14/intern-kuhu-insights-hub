@@ -1,0 +1,16 @@
+case_id,username,request,expected_status,expected_row_count,expected_net_value,tests
+A01,admin01,GET /sales/summary,200,5418,60984552.24,Admin sees all data
+A02,nsh01,GET /sales/summary,200,5418,60984552.24,"National head: no scope, sees all data"
+A03,rm_north,GET /sales/summary,200,1316,14621494.11,Region scope North applied automatically
+A04,rm_south,GET /sales/summary?region=South,200,1376,15657120.63,Asking for own region works
+A05,rm_east,GET /sales/summary?region=West,403,,,Region outside scope returns 403
+A06,rm_west,GET /sales/summary,200,1359,18726486.86,Region scope West applied automatically
+A07,bm_navratna,GET /sales/summary,200,1181,13977896.17,Brand scope Navratna applied automatically
+A08,bm_boroplus,GET /sales/summary,200,722,8001906.79,Brand scope BoroPlus applied automatically
+A09,bm_zandu,GET /sales/summary?brand=Navratna,403,,,Brand outside scope returns 403
+A10,bm_keshking,GET /sales/summary?region=South,200,189,2369934.11,Brand scope combines with a region filter
+A11,analyst01,GET /sales/summary?channel=Modern%20Trade,200,819,9322203.04,Unscoped analyst with a channel filter
+A12,analyst_south,GET /sales/summary,200,1376,15657120.63,Analyst with a region scope
+A13,viewer01,GET /sales/summary?date_from=2025-04-01&date_to=2026-03-31,200,3607,39761572.52,Viewer with a date filter (FY 2025-26)
+A14,viewer_east_nav,GET /sales/summary,200,267,2538502.05,Region AND brand scope together (East + Navratna)
+A15,disabled01,POST /auth/login (with temp_password),403,,,Disabled user: login refused
