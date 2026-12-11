@@ -1478,7 +1478,7 @@
           "chat"
         ],
         "summary": "Chat with the assistant (streamed as Server-Sent Events)",
-        "description": "Send the conversation so far; the reply streams back token by token.",
+        "description": "Send the conversation so far; the reply streams back token by token.\n\nThe model may call get_total_sales, which sees only the user's own data.",
         "operationId": "chat_chat_post",
         "requestBody": {
           "content": {
@@ -1492,7 +1492,7 @@
         },
         "responses": {
           "200": {
-            "description": "SSE events: token (a piece of the reply), then done (token counts and time) or error",
+            "description": "SSE events: token (a piece of the reply) and tool (a tool was used), then done (token counts and time) or error",
             "content": {
               "text/event-stream": {}
             }
