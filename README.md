@@ -312,6 +312,7 @@ Wireframes: [`docs/wireframes.md`](docs/wireframes.md).
 | `/`            | Home                                                                                 |
 | `/sales`       | Sales table with filters, pages of 50 rows, and sorting by any column                |
 | `/dashboard`   | KPI tiles and 4 charts, all driven by one filter bar (region, brand, channel, dates) |
+| `/chat`        | Chat with the assistant about sales (only for roles with `use_ai_chat`)              |
 | `/login`       | Log in; every other page sends you here first if you are not logged in               |
 | `/admin/users` | User list with Enable / Disable (only shown to roles with `manage_users`)            |
 
@@ -361,11 +362,12 @@ Restart `npm run dev` after changing it.
 frontend/
   app/              pages: home, sales, dashboard, login
   components/       AppShell, FilterBar, DateInput, DataTable, Pagination, SalesView,
-                    DashboardView, KpiTiles, InfoTip
+                    DashboardView, KpiTiles, InfoTip, ChatView
   components/charts/  ChartCard and the 4 dashboard charts
   app/api/          route handlers: auth/login, auth/logout, backend/[...path]
   proxy.ts          route guard: no session cookie -> /login
   lib/api.ts        typed API client (calls /api/backend; a 401 -> /login)
+  lib/chat.ts       POST /chat: reads the streamed reply event by event
   lib/backend.ts    server-only: API address, session cookie settings
   lib/api-types.ts  types generated from docs/openapi.json
   lib/salesFilters.ts, lib/dashboardFilters.ts  read and write the filters in the URL
@@ -399,6 +401,94 @@ it back to our own server. `SameSite=Lax` stops other sites from sending it with
 POST/PATCH requests (CSRF), and `Secure` keeps it off plain HTTP. The token also never
 appears in page code, URLs or logs in the browser.
 More detail, including the attacks we tested: [`docs/security-notes.md`](docs/security-notes.md).
+
+## Local LLM and chat (Week 8)
+
+The app uses a local model through [Ollama](https://ollama.com), so no data leaves the
+machine. All model calls go through `backend/app/llm/client.py`; nothing else talks to
+Ollama, so the model can be changed in `.env` alone.
+
+### Set up Ollama (first time only)
+
+1. Install Ollama from https://ollama.com/download and start it (it runs on
+   `http://localhost:11434`).
+2. Download the model (4.9 GB) and check it is there:
+
+```powershell
+ollama pull llama3.1:8b
+ollama list
+```
+
+On a laptop with 8 GB RAM, use `llama3.2:3b` instead and set both model names in `.env`.
+The first question after Ollama starts loads the model into memory, which can take
+about a minute on a CPU.
+
+### Settings (`.env`)
+
+| Variable              | Default                  | Purpose                                          |
+| --------------------- | ------------------------ | ------------------------------------------------ |
+| `OLLAMA_URL`          | `http://localhost:11434` | Where Ollama runs                                |
+| `LLM_MODEL_LABEL`     | `llama3.1:8b`            | Model for labelling the 40 notes                 |
+| `LLM_MODEL_CHAT`      | `llama3.1:8b`            | Model for `/chat`                                |
+| `LLM_TIMEOUT_SECONDS` | `120`                    | Longest wait for the next piece of a reply       |
+| `LLM_MAX_RETRIES`     | `2`                      | Extra tries when Ollama is down, slow or busy    |
+
+Each model call logs one line with the model, token counts and time. Prompts and
+replies are never logged, because they can hold customer data.
+
+### Prompt lab: labelling the 40 notes
+
+From `backend/`, with Ollama running. Prompts are versioned files in
+`llm_lab/prompts/` (`classify_v1.md`, `classify_v2.md`, `retry_v1.md`).
+
+```powershell
+python -m llm_lab.run_labels --prompt classify_v1
+python -m llm_lab.run_labels --prompt classify_v2
+python -m llm_lab.compare_labels      # agreement with docs/week08-my-labels.csv
+```
+
+Every reply must match a JSON schema (structured output) and is checked with Pydantic;
+a wrong reply gets one retry, then the note is recorded as failed. Results go to
+`llm_lab/results/`. The comparison is in
+[`docs/week08-prompt-report.md`](docs/week08-prompt-report.md).
+
+### Chat
+
+Log in as a user whose role has `use_ai_chat` (every role except viewer) and open
+**Chat**. Ask, for example, "What are the total sales in the West region?"
+
+- The reply appears token by token; **Stop** ends it, and the model stops too.
+- For sales totals the model calls the tool `get_total_sales(region?, brand?,
+  date_from?, date_to?)`. The page shows a line such as
+  "Used tool: get_total_sales(region=West)".
+- The tool uses the same scoped service as `/sales/summary`, so it only sees the user's
+  own data: admin01 gets West = ₹18,726,486.86, while rm_north asking for West gets
+  "You can only see the North region."
+- A viewer gets 403. The system prompts are versioned files in
+  `backend/app/llm/prompts/` (`chat_system_v1.md`, `chat_system_v2.md`).
+
+`POST /chat` streams Server-Sent Events: `token` (a piece of the reply), `tool` (a tool
+was used), then `done` (token counts and time) or `error`.
+
+### Week 8 tests
+
+The tests replace the model with a fake, so they need no Ollama and no network:
+
+- `tests/test_chat.py`: login and permissions (401, viewer 403), streaming, the tool
+  loop, scope (rm_north never sees West), and Stop.
+- `tests/test_llm_labels.py`: valid and invalid JSON, the one retry, and failures.
+- `tests/test_llm_client.py`: retries, streaming, Stop, and that prompts are never
+  logged.
+
+```powershell
+python -m pytest tests/test_chat.py tests/test_llm_labels.py tests/test_llm_client.py -q
+```
+
+### Sessions end when a user changes
+
+Changing a user (role, scope, status, password) or their role's permissions logs that
+user out at once (migration 0005, see "Set up the database from scratch"). Region and
+brand managers only see their own region or brand in the filter dropdowns.
 
 ## Branch Rules
 
