@@ -241,13 +241,18 @@ Schema diagram: [`docs/erd.md`](docs/erd.md).
 
 ```powershell
 pip install -r requirements.txt
-python -m alembic upgrade head      # 0001 tables, 0002 indexes, 0003 view v_sales_denorm, 0004 users
+python -m alembic upgrade head      # 0001 tables, 0002 indexes, 0003 view v_sales_denorm, 0004 users, 0005 token_version
 python scripts/seed_db.py           # masters from Excel, sales from clean CSV; safe to re-run
 python scripts/seed_users.py        # Week 7 users (Argon2id hashes) and role_permissions; safe to re-run
 ```
 
 The seed prints: regions 4, states 12, distributors 24, brands 8, skus 23, sales 5,418,
 `SUM(net_value)` 60984552.24, returns 78. Running it again gives the same counts.
+
+Changing a user (role, scope, status, password) or a role's permissions logs that user
+out at once, however the change is made: a database trigger (migration 0005) raises
+`users.token_version`, and the API refuses older tokens with 401. The app checks the
+session every 30 seconds, so an open page goes to the login page by itself.
 
 ### Run the API on Postgres
 
