@@ -47,6 +47,9 @@ async function fakeFetch(input: string) {
   if (pathname === "/sales") salesRequests.push(searchParams);
   if (apiIsDown) throw new TypeError("Failed to fetch");
   if (pathname === "/brands") return Response.json(["Navratna", "Zandu"]);
+  if (pathname === "/regions") {
+    return Response.json(["East", "North", "South", "West"]);
+  }
 
   const isEmpty = (searchParams.get("date_from") ?? "") >= "2030";
   const total = searchParams.get("region") === "West" ? 1359 : 5418;

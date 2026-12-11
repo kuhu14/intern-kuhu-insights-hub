@@ -35,12 +35,14 @@ function clearFilters() {
 }
 
 type DashboardViewProps = {
-  /** Brand names for the Brand filter, loaded on the server. */
+  /** The user's regions for the Region filter, loaded on the server. */
+  regions: readonly string[];
+  /** The user's brands for the Brand filter, loaded on the server. */
   brands: readonly string[];
 };
 
 /** Connects the URL and the shared FilterBar to every dashboard widget. */
-export function DashboardView({ brands }: DashboardViewProps) {
+export function DashboardView({ regions, brands }: DashboardViewProps) {
   const search = useSearchParams().toString();
   const filters = useMemo(() => parseDashboardFilters(search), [search]);
 
@@ -49,6 +51,7 @@ export function DashboardView({ brands }: DashboardViewProps) {
       filterBar={
         <FilterBar
           filters={filters}
+          regions={regions}
           brands={brands}
           showReturns={false}
           onChange={changeFilters}
@@ -71,6 +74,7 @@ export function DashboardViewFallback() {
       filterBar={
         <FilterBar
           filters={{}}
+          regions={[]}
           brands={[]}
           showReturns={false}
           onChange={doNothing}
