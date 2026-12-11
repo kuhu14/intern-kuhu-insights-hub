@@ -1,13 +1,22 @@
-"""The /chat conversation: builds the messages and turns the model's streamed
-reply into Server-Sent Events (SSE).
+"""The /chat conversation: builds the messages, runs the tool-call loop and
+turns the model's streamed reply into Server-Sent Events (SSE).
 
 Events, each `event: <name>` plus one line of JSON `data`:
 
     token  {"text": "..."}                     a piece of the reply, in order
-    done   {"input_tokens": .., "output_tokens": .., "duration_ms": ..}
+    tool   {"name": .., "arguments": {..}, "label": "get_total_sales(region=West)",
+            "ok": true}                        the model used a tool
+    done   {"input_tokens": .., "output_tokens": .., "duration_ms": ..,
+            "llm_calls": .., "tool_calls": ..}
     error  {"code": "LLM_UNAVAILABLE", "message": "..."}
 
 Every stream ends with exactly one done or error event, unless the user stops it.
+
+The tool loop: the model is called with the tools. If it asks for a tool, the
+tool runs (with the user's scope), its result is added to the conversation and
+the model is called again. That repeats until the model answers in text, at
+most MAX_TOOL_ROUNDS times; the last call is made without tools so it must
+answer.
 """
 
 from __future__ import annotations
@@ -21,10 +30,12 @@ from app.llm.client import LLMClient, LLMError
 from app.llm.prompt_files import load_system_prompt
 from app.repositories.user_repository import UserRecord
 from app.schemas.chat import ChatMessage
+from app.services.chat_tools import CHAT_TOOLS, ChatTools
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v1"
+SYSTEM_PROMPT = "chat_system_v2"
+MAX_TOOL_ROUNDS = 3
 
 
 def sse(event: str, data: dict[str, Any]) -> str:
@@ -39,11 +50,12 @@ def describe_scope(user: UserRecord) -> str:
 
 
 class ChatService:
-    def __init__(self, llm: LLMClient, user: UserRecord) -> None:
+    def __init__(self, llm: LLMClient, user: UserRecord, tools: ChatTools) -> None:
         self._llm = llm
         self._user = user
+        self._tools = tools
 
-    def build_messages(self, history: Sequence[ChatMessage]) -> list[dict[str, str]]:
+    def build_messages(self, history: Sequence[ChatMessage]) -> list[dict[str, Any]]:
         system = load_system_prompt(
             SYSTEM_PROMPT,
             full_name=self._user.full_name,
@@ -62,28 +74,81 @@ class ChatService:
         logger.info(
             "chat_request user_id=%d messages=%d", self._user.user_id, len(history)
         )
-        chunks = self._llm.stream_chat(self.build_messages(history), purpose="chat")
-        try:
-            for chunk in chunks:
-                if chunk.text:
-                    yield sse("token", {"text": chunk.text})
-                if chunk.done and chunk.result is not None:
-                    yield sse(
-                        "done",
-                        {
-                            "input_tokens": chunk.result.input_tokens,
-                            "output_tokens": chunk.result.output_tokens,
-                            "duration_ms": round(chunk.result.duration_ms),
-                        },
-                    )
-        except LLMError:
-            yield sse(
-                "error",
-                {
-                    "code": "LLM_UNAVAILABLE",
-                    "message": "The assistant is not available right now. "
-                    "Please try again in a minute.",
-                },
+        messages = self.build_messages(history)
+        totals = {"input_tokens": 0, "output_tokens": 0, "duration_ms": 0.0}
+        tool_calls = 0
+        for round_no in range(1, MAX_TOOL_ROUNDS + 1):
+            last_round = round_no == MAX_TOOL_ROUNDS
+            chunks = self._llm.stream_chat(
+                messages, purpose="chat", tools=None if last_round else CHAT_TOOLS
             )
-        finally:
-            chunks.close()
+            result = None
+            try:
+                for chunk in chunks:
+                    if chunk.text:
+                        yield sse("token", {"text": chunk.text})
+                    if chunk.done:
+                        result = chunk.result
+            except LLMError:
+                yield sse(
+                    "error",
+                    {
+                        "code": "LLM_UNAVAILABLE",
+                        "message": "The assistant is not available right now. "
+                        "Please try again in a minute.",
+                    },
+                )
+                return
+            finally:
+                chunks.close()
+            if result is None:  # pragma: no cover - the client always ends with done
+                return
+
+            totals["input_tokens"] += result.input_tokens
+            totals["output_tokens"] += result.output_tokens
+            totals["duration_ms"] += result.duration_ms
+            # The last call is made without tools; ignore any it asks for anyway.
+            if not result.tool_calls or last_round:
+                break
+
+            # The model asked for tools: run them and give it the results.
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": result.content,
+                    "tool_calls": [
+                        {"function": {"name": c.name, "arguments": c.arguments}}
+                        for c in result.tool_calls
+                    ],
+                }
+            )
+            for call in result.tool_calls:
+                tool_calls += 1
+                outcome = self._tools.run(call)
+                yield sse(
+                    "tool",
+                    {
+                        "name": call.name,
+                        "arguments": outcome.arguments,
+                        "label": outcome.label,
+                        "ok": outcome.ok,
+                    },
+                )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_name": call.name,
+                        "content": json.dumps(outcome.result, ensure_ascii=False),
+                    }
+                )
+
+        yield sse(
+            "done",
+            {
+                "input_tokens": totals["input_tokens"],
+                "output_tokens": totals["output_tokens"],
+                "duration_ms": round(totals["duration_ms"]),
+                "llm_calls": round_no,
+                "tool_calls": tool_calls,
+            },
+        )
