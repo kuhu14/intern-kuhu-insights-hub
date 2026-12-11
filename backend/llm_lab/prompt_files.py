@@ -55,7 +55,6 @@ def load_prompt(name: str, prompts_dir: Path = PROMPTS_DIR) -> PromptTemplate:
     return PromptTemplate(name=name, system=system.strip(), user=user.strip())
 
 
-
 MESSAGE_MARK = "<!-- message -->"
 
 
