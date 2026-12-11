@@ -14,6 +14,7 @@ const NAV_LINKS: readonly NavLink[] = [
   { href: "/", label: "Home" },
   { href: "/sales", label: "Sales", permission: "view_sales" },
   { href: "/dashboard", label: "Dashboard", permission: "view_dashboard" },
+  { href: "/chat", label: "Chat", permission: "use_ai_chat" },
   { href: "/admin/users", label: "Users", permission: "manage_users" },
 ];
 

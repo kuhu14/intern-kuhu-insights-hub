@@ -67,16 +67,22 @@ async function menuLabels() {
 }
 
 describe("AppShell", () => {
-  it("hides Users from a viewer", async () => {
+  it("hides Chat and Users from a viewer", async () => {
     session = VIEWER;
     renderAt("/");
     expect(await menuLabels()).toEqual(["Home", "Sales", "Dashboard"]);
   });
 
-  it("shows Users to an admin", async () => {
+  it("shows Chat and Users to an admin", async () => {
     session = ADMIN;
     renderAt("/");
-    expect(await menuLabels()).toEqual(["Home", "Sales", "Dashboard", "Users"]);
+    expect(await menuLabels()).toEqual([
+      "Home",
+      "Sales",
+      "Dashboard",
+      "Chat",
+      "Users",
+    ]);
     expect(screen.getByText("Test admin (admin)")).toBeInTheDocument();
   });
 
