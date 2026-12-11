@@ -43,7 +43,6 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_window_seconds: int = 60
 
-    
     # Local LLM through Ollama (Week 8). Change the model here or in .env only:
     # the rest of the app talks to app/llm/client.py, never to Ollama directly.
     ollama_url: str = Field("http://localhost:11434", validation_alias="OLLAMA_URL")
