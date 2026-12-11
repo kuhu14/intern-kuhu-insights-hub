@@ -1,9 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { DateInput } from "@/components/DateInput";
+import { useSession } from "@/components/SessionContext";
 import { CHANNELS, REGIONS, type SalesFilters } from "@/lib/salesFilters";
 
 type FilterBarProps = {
   filters: SalesFilters;
+  /** The regions the user may see, from GET /regions (already scoped). */
+  regions: readonly string[];
+  /** The brands the user may see, from GET /brands (already scoped). */
   brands: readonly string[];
   /** Called with only the filter that changed. */
   onChange: (changes: SalesFilters) => void;
@@ -15,8 +19,24 @@ type FilterBarProps = {
 const CONTROL_CLASS =
   "h-10 w-full rounded border border-slate-500 bg-white px-2 text-slate-900";
 
+/**
+ * The options a dropdown offers. A user limited to one region or brand gets
+ * only that one, so options they may not open are never shown.
+ */
+function optionsFor(
+  available: readonly string[],
+  scope: string | null | undefined,
+  chosen: string | null | undefined,
+): readonly string[] {
+  if (scope) return [scope];
+  // Keep the chosen value visible until the list has loaded.
+  if (chosen && !available.includes(chosen)) return [chosen, ...available];
+  return available;
+}
+
 export function FilterBar({
   filters,
+  regions,
   brands,
   onChange,
   onClear,
@@ -25,11 +45,17 @@ export function FilterBar({
   // A new key resets the date inputs, dropping a date still being typed.
   const [clearCount, setClearCount] = useState(0);
 
-  // Keep the chosen brand visible even before the brand list has loaded.
-  const brandOptions =
-    filters.brand && !brands.includes(filters.brand)
-      ? [filters.brand, ...brands]
-      : brands;
+  // Scoped users (regional and brand managers) only get their own option and
+  // no "All". The API applies the same scope, whatever the URL says. Until the
+  // session has loaded, a list with one entry (the API scopes the lists) is
+  // treated the same way, so "All" never shows up for them.
+  const user = useSession()?.user;
+  const regionScope =
+    user?.region_scope ?? (regions.length === 1 ? regions[0] : undefined);
+  const brandScope =
+    user?.brand_scope ?? (brands.length === 1 ? brands[0] : undefined);
+  const regionOptions = optionsFor(regions, regionScope, filters.region);
+  const brandOptions = optionsFor(brands, brandScope, filters.brand);
 
   return (
     <form
@@ -41,14 +67,14 @@ export function FilterBar({
         <select
           id="filter-region"
           className={CONTROL_CLASS}
-          value={filters.region ?? ""}
+          value={filters.region ?? regionScope ?? ""}
           onChange={(event) => {
             const { value } = event.target;
             onChange({ region: REGIONS.find((region) => region === value) });
           }}
         >
-          <option value="">All</option>
-          {REGIONS.map((region) => (
+          {regionScope ? null : <option value="">All</option>}
+          {regionOptions.map((region) => (
             <option key={region}>{region}</option>
           ))}
         </select>
@@ -58,12 +84,12 @@ export function FilterBar({
         <select
           id="filter-brand"
           className={CONTROL_CLASS}
-          value={filters.brand ?? ""}
+          value={filters.brand ?? brandScope ?? ""}
           onChange={(event) =>
             onChange({ brand: event.target.value || undefined })
           }
         >
-          <option value="">All</option>
+          {brandScope ? null : <option value="">All</option>}
           {brandOptions.map((brand) => (
             <option key={brand}>{brand}</option>
           ))}

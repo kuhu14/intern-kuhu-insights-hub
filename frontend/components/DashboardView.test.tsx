@@ -19,6 +19,7 @@ vi.mock("next/navigation", async () => {
   };
 });
 
+const REGIONS = ["East", "North", "South", "West"];
 const BRANDS = ["Navratna", "Zandu"];
 
 let requests: string[];
@@ -68,7 +69,7 @@ async function fakeFetch(input: string) {
 
 function renderAt(url: string) {
   window.history.replaceState(null, "", url);
-  render(<DashboardView brands={BRANDS} />);
+  render(<DashboardView regions={REGIONS} brands={BRANDS} />);
 }
 
 /** Open a chart's table view and return its rows as text. */

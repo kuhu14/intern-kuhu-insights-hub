@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -7,7 +8,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.errors import register_exception_handlers
 from app.repositories.factory import build_sales_repository
-from app.routers import admin, auth, health, kpis, master_data, sales
+from app.routers import admin, auth, chat, health, kpis, master_data, sales
+
+# Show INFO lines from our own modules (LLM token/time logs, admin audit).
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
+)
 
 
 @asynccontextmanager
@@ -40,3 +46,4 @@ app.include_router(sales.router)
 app.include_router(master_data.router)
 app.include_router(kpis.router)
 app.include_router(admin.router)
+app.include_router(chat.router)

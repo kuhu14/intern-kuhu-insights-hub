@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me, Permission } from "@/lib/api";
@@ -67,16 +67,22 @@ async function menuLabels() {
 }
 
 describe("AppShell", () => {
-  it("hides Users from a viewer", async () => {
+  it("hides Chat and Users from a viewer", async () => {
     session = VIEWER;
     renderAt("/");
     expect(await menuLabels()).toEqual(["Home", "Sales", "Dashboard"]);
   });
 
-  it("shows Users to an admin", async () => {
+  it("shows Chat and Users to an admin", async () => {
     session = ADMIN;
     renderAt("/");
-    expect(await menuLabels()).toEqual(["Home", "Sales", "Dashboard", "Users"]);
+    expect(await menuLabels()).toEqual([
+      "Home",
+      "Sales",
+      "Dashboard",
+      "Chat",
+      "Users",
+    ]);
     expect(screen.getByText("Test admin (admin)")).toBeInTheDocument();
   });
 
@@ -90,6 +96,26 @@ describe("AppShell", () => {
 
     expect(fetch).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
     expect(goTo).toHaveBeenCalledWith("/login");
+  });
+
+  it("logs the user out once an admin has changed them", async () => {
+    session = ADMIN;
+    renderAt("/sales");
+    await screen.findByRole("button", { name: "Log out" });
+
+    // The admin changed this user: the API now refuses the old session.
+    vi.mocked(fetch).mockImplementation(async () =>
+      Response.json(
+        { error: { code: "NOT_AUTHENTICATED", message: "Log in again." } },
+        { status: 401 },
+      ),
+    );
+    // Checked again when the user comes back to the tab.
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    await waitFor(() =>
+      expect(goTo).toHaveBeenCalledWith("/login?next=%2Fsales"),
+    );
   });
 
   it("shows no menu and asks for no session on /login", () => {

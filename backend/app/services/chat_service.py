@@ -1,0 +1,154 @@
+"""The /chat conversation: builds the messages, runs the tool-call loop and
+turns the model's streamed reply into Server-Sent Events (SSE).
+
+Events, each `event: <name>` plus one line of JSON `data`:
+
+    token  {"text": "..."}                     a piece of the reply, in order
+    tool   {"name": .., "arguments": {..}, "label": "get_total_sales(region=West)",
+            "ok": true}                        the model used a tool
+    done   {"input_tokens": .., "output_tokens": .., "duration_ms": ..,
+            "llm_calls": .., "tool_calls": ..}
+    error  {"code": "LLM_UNAVAILABLE", "message": "..."}
+
+Every stream ends with exactly one done or error event, unless the user stops it.
+
+The tool loop: the model is called with the tools. If it asks for a tool, the
+tool runs (with the user's scope), its result is added to the conversation and
+the model is called again. That repeats until the model answers in text, at
+most MAX_TOOL_ROUNDS times; the last call is made without tools so it must
+answer.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Iterator, Sequence
+from typing import Any
+
+from app.llm.client import LLMClient, LLMError
+from app.llm.prompt_files import load_system_prompt
+from app.repositories.user_repository import UserRecord
+from app.schemas.chat import ChatMessage
+from app.services.chat_tools import CHAT_TOOLS, ChatTools
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = "chat_system_v2"
+MAX_TOOL_ROUNDS = 3
+
+
+def sse(event: str, data: dict[str, Any]) -> str:
+    """One SSE event. JSON keeps newlines in the text from breaking the format."""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def describe_scope(user: UserRecord) -> str:
+    region = f"{user.region_scope} region only" if user.region_scope else "all regions"
+    brand = f"{user.brand_scope} brand only" if user.brand_scope else "all brands"
+    return f"{region}, {brand}"
+
+
+class ChatService:
+    def __init__(self, llm: LLMClient, user: UserRecord, tools: ChatTools) -> None:
+        self._llm = llm
+        self._user = user
+        self._tools = tools
+
+    def build_messages(self, history: Sequence[ChatMessage]) -> list[dict[str, Any]]:
+        system = load_system_prompt(
+            SYSTEM_PROMPT,
+            full_name=self._user.full_name,
+            role=self._user.role,
+            scope=describe_scope(self._user),
+        )
+        return [
+            {"role": "system", "content": system},
+            *({"role": m.role, "content": m.content} for m in history),
+        ]
+
+    def stream(self, history: Sequence[ChatMessage]) -> Iterator[str]:
+        """Yield SSE events for the reply. Closing this generator (the user
+        pressed Stop) closes the model stream too, so the model stops writing."""
+        # Counts only: the messages themselves can hold customer data.
+        logger.info(
+            "chat_request user_id=%d messages=%d", self._user.user_id, len(history)
+        )
+        messages = self.build_messages(history)
+        totals = {"input_tokens": 0, "output_tokens": 0, "duration_ms": 0.0}
+        tool_calls = 0
+        for round_no in range(1, MAX_TOOL_ROUNDS + 1):
+            last_round = round_no == MAX_TOOL_ROUNDS
+            chunks = self._llm.stream_chat(
+                messages, purpose="chat", tools=None if last_round else CHAT_TOOLS
+            )
+            result = None
+            try:
+                for chunk in chunks:
+                    if chunk.text:
+                        yield sse("token", {"text": chunk.text})
+                    if chunk.done:
+                        result = chunk.result
+            except LLMError:
+                yield sse(
+                    "error",
+                    {
+                        "code": "LLM_UNAVAILABLE",
+                        "message": "The assistant is not available right now. "
+                        "Please try again in a minute.",
+                    },
+                )
+                return
+            finally:
+                chunks.close()
+            if result is None:  # pragma: no cover - the client always ends with done
+                return
+
+            totals["input_tokens"] += result.input_tokens
+            totals["output_tokens"] += result.output_tokens
+            totals["duration_ms"] += result.duration_ms
+            # The last call is made without tools; ignore any it asks for anyway.
+            if not result.tool_calls or last_round:
+                break
+
+            # The model asked for tools: run them and give it the results.
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": result.content,
+                    "tool_calls": [
+                        {"function": {"name": c.name, "arguments": c.arguments}}
+                        for c in result.tool_calls
+                    ],
+                }
+            )
+            for call in result.tool_calls:
+                tool_calls += 1
+                outcome = self._tools.run(call)
+                yield sse(
+                    "tool",
+                    {
+                        "name": call.name,
+                        "arguments": outcome.arguments,
+                        "label": outcome.label,
+                        "ok": outcome.ok,
+                    },
+                )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_name": call.name,
+                        "content": json.dumps(outcome.result, ensure_ascii=False),
+                    }
+                )
+
+        yield sse(
+            "done",
+            {
+                "input_tokens": totals["input_tokens"],
+                "output_tokens": totals["output_tokens"],
+                "duration_ms": round(totals["duration_ms"]),
+                "llm_calls": round_no,
+                "tool_calls": tool_calls,
+            },
+        )

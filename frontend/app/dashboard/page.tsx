@@ -22,12 +22,16 @@ export default function DashboardPage() {
 }
 
 /**
- * Loads the brand list on the server, so the browser's API calls are left
- * for the KPI tiles and charts (at most 5 on page load).
+ * Loads the region and brand lists on the server, so the browser's API calls
+ * are left for the KPI tiles and charts (at most 5 on page load). The API
+ * returns only the regions and brands this user may see.
  */
 async function DashboardWithBrands() {
-  // Without the list the Brand filter only offers "All"; the rest still works.
+  // Without a list its filter only offers "All"; the rest still works.
   // Runs on the server, so it sends the token from the session cookie itself.
-  const brands = await serverGet<string[]>("/brands").catch(() => []);
-  return <DashboardView brands={brands} />;
+  const [regions, brands] = await Promise.all([
+    serverGet<string[]>("/regions").catch(() => []),
+    serverGet<string[]>("/brands").catch(() => []),
+  ]);
+  return <DashboardView regions={regions} brands={brands} />;
 }

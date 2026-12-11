@@ -101,7 +101,12 @@ def test_disabling_a_user_blocks_their_token_at_once(
 
     response = client.patch(status_url(VIEWER01_ID), json={"status": "active"})
     assert response.json()["status"] == "active"
-    assert client.get("/kpis", headers=viewer).status_code == 200
+    # Enabled again, but the change logged them out: the old token stays dead
+    # and only a new login works.
+    old_token = client.get("/kpis", headers=viewer)
+    assert old_token.status_code == 401
+    assert old_token.json()["error"]["code"] == "NOT_AUTHENTICATED"
+    assert client.get("/kpis", headers=auth_headers("viewer01")).status_code == 200
 
 
 def test_enabling_a_disabled_user(client, auth_headers, restore_statuses):

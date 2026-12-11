@@ -43,6 +43,26 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_window_seconds: int = 60
 
+    # Local LLM through Ollama (Week 8). Change the model here or in .env only:
+    # the rest of the app talks to app/llm/client.py, never to Ollama directly.
+    ollama_url: str = Field("http://localhost:11434", validation_alias="OLLAMA_URL")
+    llm_model_label: str = Field("llama3.1:8b", validation_alias="LLM_MODEL_LABEL")
+    llm_model_chat: str = Field("llama3.1:8b", validation_alias="LLM_MODEL_CHAT")
+    # Longest wait for the next piece of a reply. The first call after Ollama
+    # starts also loads the model into memory, which can take a while on a laptop.
+    llm_timeout_seconds: float = Field(
+        120.0, gt=0, validation_alias="LLM_TIMEOUT_SECONDS"
+    )
+    llm_connect_timeout_seconds: float = Field(
+        5.0, gt=0, validation_alias="LLM_CONNECT_TIMEOUT_SECONDS"
+    )
+    # Extra tries after a failed call (so 2 means up to 3 calls), waiting
+    # backoff, then 2x backoff, ... seconds between them.
+    llm_max_retries: int = Field(2, ge=0, validation_alias="LLM_MAX_RETRIES")
+    llm_retry_backoff_seconds: float = Field(
+        1.0, ge=0, validation_alias="LLM_RETRY_BACKOFF_SECONDS"
+    )
+
     @property
     def database_url(self) -> URL:
         # URL.create safely escapes special characters such as "@" in the password.

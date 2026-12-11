@@ -1,0 +1,175 @@
+{
+  "classify_v1": {
+    "agreement": {
+      "category": {
+        "agree": 7,
+        "of": 10,
+        "percent": 70
+      },
+      "sentiment": {
+        "agree": 7,
+        "of": 10,
+        "percent": 70
+      },
+      "urgency": {
+        "agree": 6,
+        "of": 10,
+        "percent": 60
+      },
+      "sku_codes": {
+        "agree": 9,
+        "of": 10,
+        "percent": 90
+      }
+    },
+    "failed": [],
+    "disagreements": [
+      {
+        "note_id": "N009",
+        "field": "urgency",
+        "mine": "medium",
+        "model": "high"
+      },
+      {
+        "note_id": "N011",
+        "field": "sentiment",
+        "mine": "neutral",
+        "model": "positive"
+      },
+      {
+        "note_id": "N015",
+        "field": "sentiment",
+        "mine": "neutral",
+        "model": "negative"
+      },
+      {
+        "note_id": "N015",
+        "field": "urgency",
+        "mine": "low",
+        "model": "medium"
+      },
+      {
+        "note_id": "N020",
+        "field": "category",
+        "mine": "product_quality",
+        "model": "demand_feedback"
+      },
+      {
+        "note_id": "N025",
+        "field": "urgency",
+        "mine": "low",
+        "model": "high"
+      },
+      {
+        "note_id": "N030",
+        "field": "urgency",
+        "mine": "high",
+        "model": "medium"
+      },
+      {
+        "note_id": "N035",
+        "field": "category",
+        "mine": "stock_out",
+        "model": "other"
+      },
+      {
+        "note_id": "N035",
+        "field": "sentiment",
+        "mine": "negative",
+        "model": "neutral"
+      },
+      {
+        "note_id": "N040",
+        "field": "category",
+        "mine": "payment_credit",
+        "model": "demand_feedback"
+      },
+      {
+        "note_id": "N040",
+        "field": "sku_codes",
+        "mine": [
+          "EM-1016",
+          "EM-1002"
+        ],
+        "model": [
+          "EM-1007",
+          "EM-1016"
+        ]
+      }
+    ]
+  },
+  "classify_v2": {
+    "agreement": {
+      "category": {
+        "agree": 9,
+        "of": 10,
+        "percent": 90
+      },
+      "sentiment": {
+        "agree": 7,
+        "of": 10,
+        "percent": 70
+      },
+      "urgency": {
+        "agree": 8,
+        "of": 10,
+        "percent": 80
+      },
+      "sku_codes": {
+        "agree": 9,
+        "of": 10,
+        "percent": 90
+      }
+    },
+    "failed": [],
+    "disagreements": [
+      {
+        "note_id": "N011",
+        "field": "sentiment",
+        "mine": "neutral",
+        "model": "positive"
+      },
+      {
+        "note_id": "N015",
+        "field": "sentiment",
+        "mine": "neutral",
+        "model": "negative"
+      },
+      {
+        "note_id": "N015",
+        "field": "urgency",
+        "mine": "low",
+        "model": "medium"
+      },
+      {
+        "note_id": "N030",
+        "field": "urgency",
+        "mine": "high",
+        "model": "medium"
+      },
+      {
+        "note_id": "N035",
+        "field": "category",
+        "mine": "stock_out",
+        "model": "other"
+      },
+      {
+        "note_id": "N040",
+        "field": "sentiment",
+        "mine": "neutral",
+        "model": "negative"
+      },
+      {
+        "note_id": "N040",
+        "field": "sku_codes",
+        "mine": [
+          "EM-1016",
+          "EM-1002"
+        ],
+        "model": [
+          "EM-1002"
+        ]
+      }
+    ]
+  }
+}
