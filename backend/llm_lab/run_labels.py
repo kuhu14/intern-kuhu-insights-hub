@@ -6,11 +6,17 @@ From backend/, with Ollama running:
     python -m llm_lab.run_labels --prompt classify_v2
     python -m llm_lab.run_labels --prompt classify_v2 --limit 3   # quick try
 
+Every reply is structured output: the JSON schema of llm_lab.schema.NoteLabels
+is passed to Ollama's `format` parameter, then the reply is validated with
+Pydantic. If validation fails, the model gets one retry (prompts/retry_v1.md);
+if that fails too, the note is recorded as failed. Failures are counted in the
+summary, never hidden or dropped.
+
 Each run writes three files to llm_lab/results/:
 
-    <prompt>.jsonl         one line per note: labels, raw reply, error, tokens, time
+    <prompt>.jsonl         one line per note: labels, raw reply, errors, tokens, time
     <prompt>.csv           one row per note: the labels, for comparing
-    <prompt>_summary.json  totals, failures, tokens and minutes per 1,000 notes
+    <prompt>_summary.json  totals, failures, retries, tokens and minutes per 1,000 notes
 
 The progress lines show only ok/failed, tokens and time, not the labels, so
 you can label your own 10 notes before seeing what the model said.
@@ -28,15 +34,52 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from app.llm.client import LLMClient, LLMError, get_llm_client
-from llm_lab.notes import Note, load_notes
-from llm_lab.prompt_files import PromptTemplate, load_prompt
+from llm_lab.notes import Note, load_allowed_values, load_notes, load_sku_codes
+from llm_lab.prompt_files import PromptTemplate, load_message, load_prompt
+from llm_lab.schema import (
+    LABEL_SCHEMA,
+    NoteLabels,
+    check_against_sheet,
+    describe_errors,
+)
+
+logger = logging.getLogger(__name__)
 
 RESULTS_DIR = Path(__file__).parent / "results"
-CSV_FIELDS = ["note_id", "category", "sentiment", "urgency", "sku_codes", "ok", "error"]
+RETRY_PROMPT = "retry_v1"
+MAX_ATTEMPTS = 2  # the first try plus one retry
+CSV_FIELDS = [
+    "note_id",
+    "category",
+    "sentiment",
+    "urgency",
+    "sku_codes",
+    "ok",
+    "retried",
+    "error",
+]
 
 
-def label_note(client: LLMClient, prompt: PromptTemplate, note: Note) -> dict[str, Any]:
+def check_reply(raw: str, note: Note) -> tuple[NoteLabels | None, str]:
+    """Validate one reply: (labels, "") if it is good, else (None, what is wrong)."""
+    try:
+        labels = NoteLabels.model_validate_json(raw)
+    except ValidationError as exc:  # also covers text that is not JSON at all
+        return None, describe_errors(exc)
+    if labels.note_id != note.note_id:
+        return None, f"note_id: expected {note.note_id}, got {labels.note_id}"
+    return labels, ""
+
+
+def label_note(
+    client: LLMClient,
+    prompt: PromptTemplate,
+    note: Note,
+    retry_prompt: str = RETRY_PROMPT,
+) -> dict[str, Any]:
     """Label one note and return a record of what happened.
 
     A failure is recorded in the record, never raised, so one bad note does not
@@ -47,49 +90,66 @@ def label_note(client: LLMClient, prompt: PromptTemplate, note: Note) -> dict[st
         "ok": False,
         "labels": None,
         "error": "",
+        "validation_errors": [],
+        "retried": False,
         "raw": "",
         "input_tokens": 0,
         "output_tokens": 0,
         "duration_ms": 0,
         "llm_calls": 0,
     }
-    try:
-        result = client.chat(prompt.messages(note), purpose="label", format="json")
-    except LLMError as exc:
-        record["error"] = f"llm_error: {exc}"
-        return record
+    messages = prompt.messages(note)
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            result = client.chat(messages, purpose="label", format=LABEL_SCHEMA)
+        except LLMError as exc:
+            record["error"] = f"llm_error: {exc}"
+            return record
 
-    record.update(
-        raw=result.content,
-        input_tokens=result.input_tokens,
-        output_tokens=result.output_tokens,
-        duration_ms=round(result.duration_ms),
-        llm_calls=1,
-    )
-    try:
-        data = json.loads(result.content)
-    except json.JSONDecodeError as exc:
-        record["error"] = f"invalid_json: {exc.msg}"
-        return record
-    if not isinstance(data, dict):
-        record["error"] = "invalid_json: reply is not a JSON object"
-        return record
+        record["raw"] = result.content
+        record["input_tokens"] += result.input_tokens
+        record["output_tokens"] += result.output_tokens
+        record["duration_ms"] += round(result.duration_ms)
+        record["llm_calls"] += 1
 
-    record["ok"] = True
-    record["labels"] = data
+        labels, problem = check_reply(result.content, note)
+        if labels is not None:
+            record.update(ok=True, labels=labels.model_dump(), error="")
+            return record
+
+        logger.warning(
+            "validation_failed note_id=%s attempt=%d errors=%s",
+            note.note_id,
+            attempt,
+            problem,
+        )
+        record["validation_errors"].append(problem)
+        record["error"] = f"invalid: {problem}"
+        if attempt < MAX_ATTEMPTS:
+            # Show the model its own reply and what was wrong with it. Resending
+            # the same messages would not help: temperature 0 repeats itself.
+            record["retried"] = True
+            messages = [
+                *messages,
+                {"role": "assistant", "content": result.content},
+                {
+                    "role": "user",
+                    "content": load_message(retry_prompt, errors=problem),
+                },
+            ]
     return record
 
 
 def _csv_row(record: dict[str, Any]) -> dict[str, Any]:
     labels = record["labels"] or {}
-    skus = labels.get("sku_codes") or []
     return {
         "note_id": record["note_id"],
         "category": labels.get("category", ""),
         "sentiment": labels.get("sentiment", ""),
         "urgency": labels.get("urgency", ""),
-        "sku_codes": ";".join(str(s) for s in skus) if isinstance(skus, list) else skus,
+        "sku_codes": ";".join(labels.get("sku_codes", [])),
         "ok": record["ok"],
+        "retried": record["retried"],
         "error": record["error"],
     }
 
@@ -111,6 +171,9 @@ def summarise(
         "ok": sum(r["ok"] for r in records),
         "failed": sum(not r["ok"] for r in records),
         "failed_note_ids": [r["note_id"] for r in records if not r["ok"]],
+        "failure_reasons": {r["note_id"]: r["error"] for r in records if not r["ok"]},
+        "retried": sum(r["retried"] for r in records),
+        "fixed_by_retry": sum(r["retried"] and r["ok"] for r in records),
         "llm_calls": sum(r["llm_calls"] for r in records),
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
@@ -151,6 +214,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per call is enough
 
+    problems = check_against_sheet(load_allowed_values(), load_sku_codes())
+    if problems:
+        print("llm_lab/schema.py does not match the practice sheet:", *problems)
+        return 1
+
     prompt = load_prompt(args.prompt)
     notes = load_notes()[: args.limit]
     client = get_llm_client()
@@ -182,6 +250,8 @@ def main(argv: list[str] | None = None) -> int:
         record = label_note(client, prompt, note)
         records.append(record)
         status = "ok" if record["ok"] else f"FAILED ({record['error'][:60]})"
+        if record["retried"]:
+            status += " after retry"
         print(
             f"[{i:>2}/{len(notes)}] {note.note_id} {status}  "
             f"{record['input_tokens']}+{record['output_tokens']} tokens  "
@@ -192,8 +262,9 @@ def main(argv: list[str] | None = None) -> int:
     summary["warmup_seconds"] = round(warmup_seconds, 1)
     write_results(records, summary, args.results_dir)
     print(
-        f"\nDone: {summary['ok']} ok, {summary['failed']} failed. "
-        f"{summary['minutes_per_1000_notes']} min and "
+        f"\nDone: {summary['ok']} ok, {summary['failed']} failed, "
+        f"{summary['retried']} retried ({summary['fixed_by_retry']} fixed by the "
+        f"retry). {summary['minutes_per_1000_notes']} min and "
         f"{summary['input_tokens_per_1000_notes']}+"
         f"{summary['output_tokens_per_1000_notes']} tokens per 1,000 notes. "
         f"Results in {args.results_dir}"
