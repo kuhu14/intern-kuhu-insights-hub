@@ -53,3 +53,19 @@ def load_prompt(name: str, prompts_dir: Path = PROMPTS_DIR) -> PromptTemplate:
     if "{{note_text}}" not in user:
         raise ValueError(f"{path.name}: the user part must contain {{{{note_text}}}}")
     return PromptTemplate(name=name, system=system.strip(), user=user.strip())
+
+
+
+MESSAGE_MARK = "<!-- message -->"
+
+
+def load_message(name: str, prompts_dir: Path = PROMPTS_DIR, **values: str) -> str:
+    """Read a one-message prompt (such as retry_v1.md) and fill in {{key}} values."""
+    path = prompts_dir / f"{name}.md"
+    text = path.read_text(encoding="utf-8")
+    if text.count(MESSAGE_MARK) != 1:
+        raise ValueError(f"{path.name} needs exactly one {MESSAGE_MARK}")
+    message = text.split(MESSAGE_MARK)[1].strip()
+    for key, value in values.items():
+        message = message.replace("{{" + key + "}}", value)
+    return message
