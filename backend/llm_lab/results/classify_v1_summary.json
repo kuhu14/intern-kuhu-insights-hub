@@ -1,0 +1,21 @@
+{
+  "prompt": "classify_v1",
+  "model": "llama3.1:8b",
+  "run_at": "2026-12-11T05:21:55+00:00",
+  "machine": "Windows-11-10.0.26300-SP0",
+  "notes": 40,
+  "ok": 40,
+  "failed": 0,
+  "failed_note_ids": [],
+  "llm_calls": 40,
+  "input_tokens": 25145,
+  "output_tokens": 1637,
+  "avg_input_tokens_per_note": 628.6,
+  "avg_output_tokens_per_note": 40.9,
+  "avg_seconds_per_note": 8.51,
+  "wall_seconds": 340.3,
+  "input_tokens_per_1000_notes": 628625,
+  "output_tokens_per_1000_notes": 40925,
+  "minutes_per_1000_notes": 141.8,
+  "warmup_seconds": 47.3
+}
