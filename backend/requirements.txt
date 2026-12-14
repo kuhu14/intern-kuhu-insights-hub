@@ -10,6 +10,7 @@ alembic==1.14.0
 openpyxl==3.1.5
 argon2-cffi==25.1.0
 pyjwt==2.15.1
+ollama==0.6.5
 
 # Testing (TestClient needs httpx)
 pytest==8.3.4

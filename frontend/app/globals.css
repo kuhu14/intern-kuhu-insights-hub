@@ -19,7 +19,7 @@ body {
 
 /* Everything that can take the keyboard focus shows where it is. A date input
    also keeps its outline while the calendar button inside it has the focus. */
-:is(a, button, input, select, [tabindex]):focus-visible,
+:is(a, button, input, select, textarea, [tabindex]):focus-visible,
 input[type="date"]:focus-within {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;

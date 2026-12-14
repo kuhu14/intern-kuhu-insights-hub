@@ -4,7 +4,7 @@ from app.config import settings
 from app.errors import AuthError
 from app.rate_limit import LoginRateLimiter
 from app.repositories.user_repository import UserRecord, UserRepository
-from app.security import create_access_token, verify_password
+from app.security import AccessToken, create_access_token, verify_password
 
 # One message for an unknown username and a wrong password, so an attacker
 # cannot use the login form to find out which usernames exist.
@@ -53,11 +53,11 @@ class AuthService:
             raise AuthError(403, "ACCOUNT_DISABLED", "This account is disabled.")
 
         self._limiter.reset(key)
-        return create_access_token(user.user_id)
+        return create_access_token(user.user_id, user.token_version)
 
-    def user_from_token(self, user_id: int | None) -> UserRecord:
+    def user_from_token(self, token: AccessToken | None) -> UserRecord:
         """The user a valid token belongs to, read fresh from the database."""
-        user = self._users.get_by_id(user_id) if user_id is not None else None
+        user = self._users.get_by_id(token.user_id) if token is not None else None
         if user is None:
             raise AuthError(
                 401,
@@ -68,4 +68,14 @@ class AuthService:
         if not user.is_active:
             # Disabling a user stops their existing tokens straight away.
             raise AuthError(403, "ACCOUNT_DISABLED", "This account is disabled.")
+        if token.token_version != user.token_version:
+            # The user or their role changed after this token was made (see
+            # migration 0005): log them out, so they start again with the new
+            # role and scope.
+            raise AuthError(
+                401,
+                "NOT_AUTHENTICATED",
+                "Log in again: your account or role was changed.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         return user

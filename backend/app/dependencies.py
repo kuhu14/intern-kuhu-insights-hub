@@ -40,9 +40,10 @@ def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     auth: Annotated[AuthService, Depends(get_auth_service)],
 ) -> UserRecord:
-    """The logged-in user, or 401 if the token is missing, tampered or expired."""
-    user_id = read_access_token(credentials.credentials) if credentials else None
-    return auth.user_from_token(user_id)
+    """The logged-in user, or 401 if the token is missing, tampered, expired or
+    made before the user or their role last changed."""
+    token = read_access_token(credentials.credentials) if credentials else None
+    return auth.user_from_token(token)
 
 
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]

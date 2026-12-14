@@ -3,7 +3,10 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as logout } from "./auth/logout/route";
 import { POST as login } from "./auth/login/route";
-import { GET as backendGet } from "./backend/[...path]/route";
+import {
+  GET as backendGet,
+  POST as backendPost,
+} from "./backend/[...path]/route";
 import { proxy } from "@/proxy";
 
 const TOKEN = "header.payload.signature";
@@ -130,6 +133,39 @@ describe("/api/backend/[...path]", () => {
 
     expect(response.status).toBe(401);
     expect(response.headers.get("set-cookie")).toMatch(/ih_session=;/);
+  });
+});
+
+describe("POST /api/backend/chat", () => {
+  it("passes the body on and streams the reply back unchanged", async () => {
+    const reply = 'event: token\ndata: {"text": "Hi"}\n\n';
+    upstream.mockResolvedValue(
+      new Response(reply, {
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+    const body = JSON.stringify({
+      messages: [{ role: "user", content: "Hi" }],
+    });
+    const request = new NextRequest("http://localhost:3000/api/backend/chat", {
+      method: "POST",
+      body,
+      headers: { cookie: `ih_session=${TOKEN}` },
+    });
+
+    const response = await backendPost(request, context("chat"));
+
+    expect(await response.text()).toBe(reply);
+    expect(response.headers.get("Content-Type")).toBe("text/event-stream");
+    // No gzip, so each event reaches the browser at once.
+    expect(response.headers.get("Cache-Control")).toBe(
+      "no-cache, no-transform",
+    );
+    const [url, init] = upstream.mock.calls[0];
+    expect(url).toBe("http://api.test/chat");
+    expect(init).toMatchObject({ method: "POST", body });
+    // Stop in the browser cancels the API call too.
+    expect(init.signal).toBe(request.signal);
   });
 });
 

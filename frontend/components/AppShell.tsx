@@ -14,8 +14,12 @@ const NAV_LINKS: readonly NavLink[] = [
   { href: "/", label: "Home" },
   { href: "/sales", label: "Sales", permission: "view_sales" },
   { href: "/dashboard", label: "Dashboard", permission: "view_dashboard" },
+  { href: "/chat", label: "Chat", permission: "use_ai_chat" },
   { href: "/admin/users", label: "Users", permission: "manage_users" },
 ];
+
+/** How often to check that the session is still valid. */
+const SESSION_CHECK_MS = 30_000;
 
 type AppShellProps = {
   children: ReactNode;
@@ -29,17 +33,37 @@ export function AppShell({ children }: AppShellProps) {
   const [session, setSession] = useState<Me | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Who is logged in, for the menu. A 401 here sends the user to /login.
+  // Who is logged in, for the menu. Checked again every 30 seconds and when
+  // the tab comes back into view: if an admin changed this user or their role,
+  // the API answers 401 and api.me sends the user to /login, even if they are
+  // only reading a page.
   useEffect(() => {
     if (isLoginPage) return;
     const controller = new AbortController();
-    api
-      .me(controller.signal)
-      .then(setSession)
-      .catch(() => {
-        // Without it the menu only shows Home; the pages still load.
-      });
-    return () => controller.abort();
+    function checkSession() {
+      api
+        .me(controller.signal)
+        // Keep the old object when nothing changed, so pages do not re-render.
+        .then((me) =>
+          setSession((old) =>
+            JSON.stringify(old) === JSON.stringify(me) ? old : me,
+          ),
+        )
+        .catch(() => {
+          // Without it the menu only shows Home; the pages still load.
+        });
+    }
+    function checkWhenVisible() {
+      if (document.visibilityState === "visible") checkSession();
+    }
+    checkSession();
+    const timer = window.setInterval(checkSession, SESSION_CHECK_MS);
+    document.addEventListener("visibilitychange", checkWhenVisible);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", checkWhenVisible);
+    };
   }, [isLoginPage]);
 
   // Escape closes the menu and returns the keyboard focus to its button.
@@ -67,8 +91,9 @@ export function AppShell({ children }: AppShellProps) {
         Skip to main content
       </a>
 
-      <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
-        {isLoginPage ? null : (
+      {/* The login page shows the name itself and has no menu. */}
+      {isLoginPage ? null : (
+        <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
           <button
             ref={menuButtonRef}
             type="button"
@@ -90,25 +115,25 @@ export function AppShell({ children }: AppShellProps) {
               />
             </svg>
           </button>
-        )}
-        <Link href="/" className="text-lg font-semibold">
-          Insights Hub
-        </Link>
-        {session ? (
-          <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-sm text-slate-700 sm:inline">
-              {session.user.full_name} ({session.user.role.replace("_", " ")})
-            </span>
-            <button
-              type="button"
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
-              onClick={logOut}
-            >
-              Log out
-            </button>
-          </div>
-        ) : null}
-      </header>
+          <Link href="/" className="text-lg font-semibold">
+            Insights Hub
+          </Link>
+          {session ? (
+            <div className="ml-auto flex items-center gap-3">
+              <span className="hidden text-sm text-slate-700 sm:inline">
+                {session.user.full_name} ({session.user.role.replace("_", " ")})
+              </span>
+              <button
+                type="button"
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+                onClick={logOut}
+              >
+                Log out
+              </button>
+            </div>
+          ) : null}
+        </header>
+      )}
 
       <div className="flex flex-1 flex-col md:flex-row">
         {isLoginPage ? null : (

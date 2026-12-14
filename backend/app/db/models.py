@@ -141,6 +141,9 @@ class User(Base):
     brand_scope: Mapped[str | None] = mapped_column(ForeignKey("brands.brand_name"))
     status: Mapped[str] = mapped_column(String(10), server_default="active")
     password_hash: Mapped[str] = mapped_column(String(255))
+    # Raised by a database trigger whenever the user or their role changes
+    # (migration 0005); tokens with an older version are refused.
+    token_version: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

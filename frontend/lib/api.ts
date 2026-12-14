@@ -54,7 +54,9 @@ export class ApiError extends Error {
   }
 }
 
-function isErrorResponse(body: unknown): body is Schemas["ErrorResponse"] {
+export function isErrorResponse(
+  body: unknown,
+): body is Schemas["ErrorResponse"] {
   if (typeof body !== "object" || body === null || !("error" in body)) {
     return false;
   }

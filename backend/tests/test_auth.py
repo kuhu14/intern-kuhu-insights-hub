@@ -188,5 +188,6 @@ def test_expired_token_is_401(client, passwords):
 def test_token_of_a_disabled_user_is_refused(client, passwords):
     # disabled01 cannot log in, but a token made before they were disabled
     # must stop working too, because the status is checked on every request.
-    token = create_access_token(15)
+    # Any version will do: the status is checked first.
+    token = create_access_token(15, token_version=1)
     assert_error(client.get("/auth/me", headers=bearer(token)), 403, "ACCOUNT_DISABLED")

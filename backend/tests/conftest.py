@@ -70,15 +70,21 @@ def _require_seeded_database() -> None:
 
 
 def _require_seeded_users() -> dict[str, int]:
-    """Return username -> user_id, or stop the run if there are no users."""
+    """Return username -> user_id, or stop the run if there are no users.
+
+    Stops too if migration 0005 (users.token_version) has not been run.
+    """
     engine = _database_engine()
     if engine is None:
         pytest.exit(f"Logins need Postgres, which is not reachable.\n{SETUP_HINT}")
     try:
         with engine.connect() as conn:
             rows = conn.execute(text("SELECT username, user_id FROM users")).all()
+            conn.execute(text("SELECT token_version FROM users LIMIT 1"))
     except ProgrammingError:
-        pytest.exit(f"The users table does not exist.\n{SETUP_HINT}")
+        pytest.exit(
+            f"The users table or users.token_version does not exist.\n{SETUP_HINT}"
+        )
     if not rows:
         pytest.exit(f"No users in Postgres.\n{SETUP_HINT}")
     return dict(rows)
@@ -89,11 +95,19 @@ def auth_headers() -> Callable[[str], dict[str, str]]:
     """auth_headers("rm_north") -> an Authorization header for that user.
 
     Makes the token directly (no password needed), signed with the test secret.
+    It carries the user's token_version as it is now, so call it again after a
+    test changes the user: by then the old header is logged out.
     """
-    user_ids = _require_seeded_users()
+    _require_seeded_users()
+    from app.db.session import engine
 
     def headers_for(username: str) -> dict[str, str]:
-        token = create_access_token(user_ids[username])
+        with engine.connect() as conn:
+            user_id, version = conn.execute(
+                text("SELECT user_id, token_version FROM users WHERE username = :u"),
+                {"u": username},
+            ).one()
+        token = create_access_token(user_id, version)
         return {"Authorization": f"Bearer {token}"}
 
     return headers_for

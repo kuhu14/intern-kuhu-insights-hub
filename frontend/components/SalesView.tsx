@@ -83,6 +83,7 @@ export function SalesView() {
     [search],
   );
   const [attempt, setAttempt] = useState(0);
+  const [regions, setRegions] = useState<string[]>([]);
   const [brands, setBrands] = useState<string[]>([]);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -92,7 +93,14 @@ export function SalesView() {
   const requestKey = `${toSalesSearch({ filters, page, sort })}#${attempt}`;
 
   useEffect(() => {
+    // Only the regions and brands this user may see: the API scopes the lists.
     const controller = new AbortController();
+    api
+      .regions(controller.signal)
+      .then(setRegions)
+      .catch(() => {
+        // Without the list the filter only offers "All"; the table still works.
+      });
     api
       .brands(controller.signal)
       .then(setBrands)
@@ -148,6 +156,7 @@ export function SalesView() {
     <div className="mt-4 flex flex-col gap-4">
       <FilterBar
         filters={filters}
+        regions={regions}
         brands={brands}
         onChange={changeFilters}
         onClear={clearFilters}
@@ -208,6 +217,7 @@ export function SalesViewFallback() {
     <div className="mt-4 flex flex-col gap-4">
       <FilterBar
         filters={{}}
+        regions={[]}
         brands={[]}
         onChange={doNothing}
         onClear={doNothing}

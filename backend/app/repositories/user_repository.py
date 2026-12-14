@@ -33,6 +33,9 @@ class UserRecord:
     status: str
     password_hash: str
     permissions: list[str]
+    # Goes up when anything about the user or their role changes (migration
+    # 0005). Tokens carry it, so an older token stops working.
+    token_version: int = 1
 
     @property
     def is_active(self) -> bool:
@@ -58,6 +61,7 @@ def _to_record(user: User, role: RolePermission) -> UserRecord:
         status=user.status,
         password_hash=user.password_hash,
         permissions=[name for name in PERMISSION_NAMES if getattr(role, name)],
+        token_version=user.token_version,
     )
 
 
