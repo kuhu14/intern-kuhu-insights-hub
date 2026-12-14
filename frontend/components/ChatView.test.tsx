@@ -155,6 +155,30 @@ describe("ChatView", () => {
     ]);
   });
 
+  it("sends a suggested question when it is clicked", async () => {
+    renderChat();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: /What are the total sales in the West region\?/,
+      }),
+    );
+
+    expect(sentMessages()).toEqual([
+      { role: "user", content: "What are the total sales in the West region?" },
+    ]);
+    expect(screen.getByLabelText("Your message")).toHaveFocus();
+    expect(
+      screen.queryByText("What would you like to know?"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("suggests nothing until it knows what the user may see", () => {
+    render(<ChatView />);
+    expect(
+      screen.queryByRole("button", { name: /total sales/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("marks a tool that returned an error", async () => {
     renderChat();
     await ask("West total?");

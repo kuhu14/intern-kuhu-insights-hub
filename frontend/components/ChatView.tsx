@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { hasPermission, useSession } from "@/components/SessionContext";
 import { ApiError } from "@/lib/api";
 import { streamChat, type ChatEvent, type ChatMessage } from "@/lib/chat";
+import { chatSuggestions } from "@/lib/chatSuggestions";
 
 const MAX_LENGTH = 4000; // the API refuses longer messages
 const MAX_HISTORY = 20; // the API takes at most 20 messages
@@ -47,6 +48,7 @@ export function ChatView() {
   const [busy, setBusy] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // Leaving the page stops a reply that is still streaming.
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -90,9 +92,13 @@ export function ChatView() {
     }
   }
 
-  async function send(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = input.trim();
+    void send(input);
+  }
+
+  async function send(message: string) {
+    const text = message.trim();
     if (!text || busy || text.length > MAX_LENGTH) return;
 
     const question: Turn = { role: "user", content: text, tools: [] };
@@ -140,112 +146,159 @@ export function ChatView() {
   }
 
   const tooLong = input.length > MAX_LENGTH;
+  const user = session?.user;
 
   return (
-    <div className="mt-4 flex max-w-3xl flex-col gap-4">
-      <div
-        ref={logRef}
-        role="log"
-        aria-label="Conversation"
-        aria-busy={busy}
-        className="flex max-h-[60vh] min-h-48 flex-col gap-3 overflow-y-auto rounded border border-slate-200 bg-white p-4"
-      >
-        {turns.length === 0 ? (
-          <p className="text-slate-600">
-            Ask about total sales, for example &ldquo;What are the total sales
-            in the West region?&rdquo;
-          </p>
-        ) : null}
-        {turns.map((turn, index) =>
-          turn.role === "user" ? (
-            <div
-              key={index}
-              className="max-w-[85%] self-end rounded bg-blue-100 px-3 py-2 whitespace-pre-wrap text-blue-950"
-            >
-              <span className="sr-only">You: </span>
-              {turn.content}
-            </div>
-          ) : (
-            <div
-              key={index}
-              className="max-w-[85%] self-start rounded bg-slate-100 px-3 py-2"
-            >
-              <span className="sr-only">Assistant: </span>
-              {turn.tools.map((tool, toolIndex) => (
-                <p key={toolIndex} className="text-sm text-slate-600">
-                  Used tool: <code>{tool.label}</code>
-                  {tool.ok ? null : " (no data: it returned an error)"}
-                </p>
-              ))}
-              {turn.content ? (
-                <p className="whitespace-pre-wrap text-slate-900">
-                  {turn.content}
-                </p>
-              ) : null}
-              {turn.status === "waiting" ? (
-                <p className="text-slate-600">
-                  Thinking... the first reply can take up to a minute.
-                </p>
-              ) : null}
-              {turn.status === "stopped" ? (
-                <p className="text-sm text-slate-600">Stopped.</p>
-              ) : null}
-              {turn.status === "error" ? (
-                <p className="font-medium text-red-700">{turn.error}</p>
-              ) : null}
-            </div>
-          ),
-        )}
-      </div>
+    <>
+      {/* Keeps its height while the session loads, so the page does not jump. */}
+      <p className="mt-1 min-h-6 text-slate-600">
+        {user
+          ? `You can ask about ${user.region_scope ? `the ${user.region_scope} region` : "all regions"} and ${user.brand_scope ?? "all brands"}.`
+          : null}
+      </p>
 
-      <form onSubmit={send} className="flex flex-col gap-2">
-        <label htmlFor="chat-input" className="font-medium">
-          Your message
-        </label>
-        <textarea
-          id="chat-input"
-          rows={3}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter sends; Shift+Enter starts a new line.
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }
-          }}
-          aria-describedby="chat-input-help"
-          aria-invalid={tooLong}
-          className="rounded border border-slate-400 px-3 py-2"
-        />
-        <p
-          id="chat-input-help"
-          className={`text-sm ${tooLong ? "font-medium text-red-700" : "text-slate-600"}`}
+      <div className="mt-4 flex h-[calc(100dvh-12rem)] min-h-[30rem] max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div
+          ref={logRef}
+          role="log"
+          aria-label="Conversation"
+          aria-busy={busy}
+          className="flex flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6"
         >
-          {tooLong
-            ? `Too long: ${input.length} of ${MAX_LENGTH} characters.`
-            : "Enter to send, Shift+Enter for a new line."}
-        </p>
-        <div className="flex gap-2">
-          {busy ? (
-            <button
-              type="button"
-              onClick={stop}
-              className="rounded border border-red-700 px-4 py-2 font-medium text-red-700 hover:bg-red-50"
-            >
-              Stop
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!input.trim() || tooLong}
-              className="rounded bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
-            >
-              Send
-            </button>
+          {turns.length === 0 ? (
+            <div className="mt-auto">
+              <h2 className="text-lg font-semibold">
+                What would you like to know?
+              </h2>
+              <p className="mt-1 text-slate-600">
+                Pick a question to start, or type your own below.
+              </p>
+              {/* Only once we know the user: never suggest data they cannot see. */}
+              {user ? (
+                <ul className="mt-5 grid gap-3 md:grid-cols-3">
+                  {chatSuggestions(user).map(({ topic, question }) => (
+                    <li key={question}>
+                      <button
+                        type="button"
+                        className="flex h-full w-full flex-col gap-1 rounded-xl bg-slate-100 p-4 text-left hover:bg-blue-100"
+                        onClick={() => {
+                          // This button disappears, so move the focus first.
+                          inputRef.current?.focus();
+                          void send(question);
+                        }}
+                      >
+                        <span className="text-sm text-slate-600">{topic}</span>
+                        <span className="font-medium">{question}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+          {turns.map((turn, index) =>
+            turn.role === "user" ? (
+              <div
+                key={index}
+                className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 wrap-anywhere whitespace-pre-wrap text-white"
+              >
+                <span className="sr-only">You: </span>
+                {turn.content}
+              </div>
+            ) : (
+              <div
+                key={index}
+                className="flex max-w-[85%] flex-col items-start gap-2 self-start"
+              >
+                <span className="sr-only">Assistant: </span>
+                {turn.tools.map((tool, toolIndex) => (
+                  <p
+                    key={toolIndex}
+                    className={`rounded-lg px-3 py-1.5 text-sm wrap-anywhere ${
+                      tool.ok
+                        ? "bg-slate-100 text-slate-700"
+                        : "bg-amber-100 text-amber-950"
+                    }`}
+                  >
+                    Used tool: <code>{tool.label}</code>
+                    {tool.ok ? null : " (no data: it returned an error)"}
+                  </p>
+                ))}
+                {turn.content ? (
+                  <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
+                    {turn.content}
+                  </p>
+                ) : null}
+                {turn.status === "waiting" ? (
+                  <p className="text-slate-600">
+                    Thinking... the first reply can take up to a minute.
+                  </p>
+                ) : null}
+                {turn.status === "stopped" ? (
+                  <p className="text-sm text-slate-600">Stopped.</p>
+                ) : null}
+                {turn.status === "error" ? (
+                  <p className="font-medium text-red-700">{turn.error}</p>
+                ) : null}
+              </div>
+            ),
           )}
         </div>
-      </form>
-    </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="border-t border-slate-200 bg-slate-50 p-3 md:p-4"
+        >
+          <label htmlFor="chat-input" className="sr-only">
+            Your message
+          </label>
+          <textarea
+            ref={inputRef}
+            id="chat-input"
+            rows={2}
+            value={input}
+            placeholder="Type a question about your sales"
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter sends; Shift+Enter starts a new line.
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
+            aria-describedby="chat-input-help"
+            aria-invalid={tooLong}
+            className="block w-full resize-none rounded-xl border border-slate-400 bg-white px-4 py-3 placeholder:text-slate-500"
+          />
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p
+              id="chat-input-help"
+              className={`text-sm ${tooLong ? "font-medium text-red-700" : "text-slate-600"}`}
+            >
+              {tooLong
+                ? `Too long: ${input.length} of ${MAX_LENGTH} characters.`
+                : "Enter to send, Shift+Enter for a new line."}
+            </p>
+            {busy ? (
+              <button
+                type="button"
+                onClick={stop}
+                className="h-10 shrink-0 rounded-xl border border-red-700 bg-white px-5 font-medium text-red-700 hover:bg-red-50"
+              >
+                Stop
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim() || tooLong}
+                className="h-10 shrink-0 rounded-xl bg-blue-700 px-5 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                Send
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+    </>
   );
 }

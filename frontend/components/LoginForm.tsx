@@ -47,26 +47,26 @@ export function LoginForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-4 flex max-w-sm flex-col gap-4"
+      className="mt-8 flex flex-col gap-5"
       noValidate
     >
-      <label className="flex flex-col gap-1">
+      <label className="flex flex-col gap-2">
         <span className="font-medium">Username</span>
         <input
           name="username"
           autoComplete="username"
           required
-          className="rounded border border-slate-400 px-3 py-2"
+          className="h-12 rounded-xl border border-slate-400 bg-slate-50 px-4"
         />
       </label>
-      <label className="flex flex-col gap-1">
+      <label className="flex flex-col gap-2">
         <span className="font-medium">Password</span>
         <input
           name="password"
           type="password"
           autoComplete="current-password"
           required
-          className="rounded border border-slate-400 px-3 py-2"
+          className="h-12 rounded-xl border border-slate-400 bg-slate-50 px-4"
         />
       </label>
       <p role="alert" className="min-h-6 font-medium text-red-700">
@@ -75,7 +75,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={pending}
-        className="rounded bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
+        className="h-12 rounded-xl bg-blue-700 px-4 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
       >
         {pending ? "Logging in..." : "Log in"}
       </button>

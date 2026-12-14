@@ -91,8 +91,9 @@ export function AppShell({ children }: AppShellProps) {
         Skip to main content
       </a>
 
-      <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
-        {isLoginPage ? null : (
+      {/* The login page shows the name itself and has no menu. */}
+      {isLoginPage ? null : (
+        <header className="flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
           <button
             ref={menuButtonRef}
             type="button"
@@ -114,25 +115,25 @@ export function AppShell({ children }: AppShellProps) {
               />
             </svg>
           </button>
-        )}
-        <Link href="/" className="text-lg font-semibold">
-          Insights Hub
-        </Link>
-        {session ? (
-          <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-sm text-slate-700 sm:inline">
-              {session.user.full_name} ({session.user.role.replace("_", " ")})
-            </span>
-            <button
-              type="button"
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
-              onClick={logOut}
-            >
-              Log out
-            </button>
-          </div>
-        ) : null}
-      </header>
+          <Link href="/" className="text-lg font-semibold">
+            Insights Hub
+          </Link>
+          {session ? (
+            <div className="ml-auto flex items-center gap-3">
+              <span className="hidden text-sm text-slate-700 sm:inline">
+                {session.user.full_name} ({session.user.role.replace("_", " ")})
+              </span>
+              <button
+                type="button"
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+                onClick={logOut}
+              >
+                Log out
+              </button>
+            </div>
+          ) : null}
+        </header>
+      )}
 
       <div className="flex flex-1 flex-col md:flex-row">
         {isLoginPage ? null : (
