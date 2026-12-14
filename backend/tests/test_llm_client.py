@@ -136,6 +136,14 @@ def test_logs_numbers_but_never_the_prompt_or_reply(caplog):
     assert "Ramesh" not in logged
 
 
+def test_the_model_is_kept_in_memory():
+    fake = FakeOllama(reply("Hi"), [reply("Hi")])
+    client = make_client(fake)
+    client.chat(QUESTION)
+    list(client.stream_chat(QUESTION))
+    assert [c["keep_alive"] for c in fake.calls] == [settings.llm_keep_alive] * 2
+
+
 # ---------- stream_chat() ----------
 
 

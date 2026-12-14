@@ -51,6 +51,14 @@ export function splitEvents(text: string): {
 }
 
 /**
+ * Ask the API to load the model, so the first reply comes sooner. A failure is
+ * ignored: nothing is lost, and the first question reports any real problem.
+ */
+export async function warmUpChat(): Promise<void> {
+  await fetch("/api/backend/chat/warmup", { method: "POST" }).catch(() => null);
+}
+
+/**
  * Send the conversation to POST /chat and call `onEvent` for each event as it
  * arrives. Abort `signal` to stop the reply (the Stop button).
  *

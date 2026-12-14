@@ -1,6 +1,8 @@
 """Week 8 Tasks 6 and 7: POST /chat streams the reply as Server-Sent Events,
 and the model can call get_total_sales, which sees only the user's own data.
 
+The app writes the answer from the tool's result, so a figure needs one model call.
+
 The model is replaced by FakeLLM, so these tests need no Ollama and no network.
 The tool itself is real: it reads the sales data through SalesService.
 """
@@ -45,6 +47,12 @@ class FakeLLM:
         self.calls: list[list[dict]] = []
         self.tools_sent: list[object] = []
         self.closed = False
+        self.warm_ups: list[dict] = []
+
+    def chat(self, messages, *, purpose="chat", tools=None, options=None):
+        if self.fail:
+            raise LLMError("Ollama is not running")
+        self.warm_ups.append({"messages": messages, "tools": tools, "options": options})
 
     def stream_chat(self, messages, *, purpose="chat", tools=None, options=None):
         self.calls.append([dict(m) for m in messages])
@@ -95,6 +103,10 @@ def parse_sse(body: str) -> list[tuple[str, dict]]:
 
 def names(events: list[tuple[str, dict]]) -> list[str]:
     return [name for name, _ in events]
+
+
+def reply_text(events: list[tuple[str, dict]]) -> str:
+    return "".join(data["text"] for name, data in events if name == "token")
 
 
 def tool_results(messages: list[dict]) -> list[dict]:
@@ -205,59 +217,79 @@ def test_bad_requests_get_422(client, fake_llm, body):
 
 
 def test_admin_gets_the_west_total(client, auth_headers, fake_llm):
-    fake_llm.rounds = [total_sales(region="West"), ("West: ₹", WEST_TOTAL)]
+    fake_llm.rounds = [total_sales(region="West")]
     events = chat_as(client, auth_headers, "admin01")
 
-    assert names(events) == ["tool", "token", "token", "done"]
+    assert names(events) == ["tool", "token", "done"]
     assert events[0][1] == {
         "name": "get_total_sales",
         "arguments": {"region": "West"},
         "label": "get_total_sales(region=West)",
         "ok": True,
     }
-    second_call = fake_llm.calls[1]
-    assert second_call[-2]["tool_calls"][0]["function"]["name"] == "get_total_sales"
-    [result] = tool_results(second_call)
-    assert result["net_value"] == 18726486.86
-    assert result["net_value_text"] == WEST_TOTAL
-    assert result["region"] == "West"
-    assert events[-1][1]["llm_calls"] == 2
+    assert reply_text(events) == (
+        "Total sales in the West region for all brands, from 1 April 2025 to "
+        f"28 September 2026, are ₹{WEST_TOTAL} (174,236 units in 1,359 invoice lines)."
+    )
+    assert len(fake_llm.calls) == 1  # the figure is not sent back to the model
+    assert events[-1][1]["llm_calls"] == 1
     assert events[-1][1]["tool_calls"] == 1
 
 
+def test_two_totals_are_answered_together(client, auth_headers, fake_llm):
+    fake_llm.rounds = [total_sales(region="West") + total_sales(region="North")]
+    events = chat_as(client, auth_headers, "admin01")
+    west, north = reply_text(events).split("\n")
+    assert "West region" in west
+    assert "North region" in north
+    assert names(events) == ["tool", "tool", "token", "done"]
+
+
+def test_no_sales_is_said_in_words(client, auth_headers, fake_llm):
+    fake_llm.rounds = [total_sales(date_from="2030-01-01", date_to="2030-01-31")]
+    events = chat_as(client, auth_headers, "admin01")
+    assert reply_text(events) == (
+        "There are no sales in all regions for all brands, "
+        "from 1 January 2030 to 31 January 2030."
+    )
+
+
 def test_rm_north_is_refused_west(client, auth_headers, fake_llm):
-    fake_llm.rounds = [total_sales(region="West"), ("I can only see North.",)]
+    fake_llm.rounds = [total_sales(region="West")]
     events = chat_as(client, auth_headers, "rm_north")
 
     assert events[0][1]["label"] == "get_total_sales(region=West)"
     assert events[0][1]["ok"] is False
-    [result] = tool_results(fake_llm.calls[1])
-    assert result == {"error": "You can only see the North region."}
-    assert WEST_TOTAL not in json.dumps(fake_llm.calls)
+    assert reply_text(events) == "You can only see the North region."
+    assert WEST_TOTAL not in json.dumps(events)
 
 
 def test_rm_north_without_a_region_gets_only_north(client, auth_headers, fake_llm):
-    fake_llm.rounds = [total_sales(), ("Done.",)]
-    chat_as(client, auth_headers, "rm_north")
+    fake_llm.rounds = [total_sales()]
+    text = reply_text(chat_as(client, auth_headers, "rm_north"))
 
-    [result] = tool_results(fake_llm.calls[1])
     north = client.get("/sales/summary", params={"region": "North"}).json()
-    assert result["region"] == "North"
-    assert result["net_value"] == north["net_value"]
-    assert result["net_value_text"] != WEST_TOTAL
+    assert "in the North region" in text
+    assert f"₹{north['net_value']:,.2f}" in text
 
 
 def test_brand_manager_is_refused_another_brand(client, auth_headers, fake_llm):
-    fake_llm.rounds = [total_sales(brand="Zandu"), ("Sorry.",)]
-    chat_as(client, auth_headers, "bm_navratna")
-    [result] = tool_results(fake_llm.calls[1])
-    assert result == {"error": "You can only see the Navratna brand."}
+    fake_llm.rounds = [total_sales(brand="Zandu")]
+    events = chat_as(client, auth_headers, "bm_navratna")
+    assert reply_text(events) == "You can only see the Navratna brand."
+
+
+def test_unknown_brand_lists_the_real_ones(client, auth_headers, fake_llm):
+    fake_llm.rounds = [total_sales(brand="Pepsodent")]
+    events = chat_as(client, auth_headers, "admin01")
+    assert events[0][1]["ok"] is False
+    assert reply_text(events).startswith("Unknown brand Pepsodent. Brands: ")
+    assert "Navratna" in reply_text(events)
 
 
 @pytest.mark.parametrize(
     ("arguments", "error_part"),
     [
-        ({"brand": "Pepsodent"}, "Unknown brand Pepsodent"),
         ({"date_from": "01/04/2025"}, "YYYY-MM-DD"),
         ({"date_from": "2026-02-01", "date_to": "2026-01-01"}, "date_from must be"),
         ({"region": "Central"}, "Invalid filters"),
@@ -276,13 +308,11 @@ def test_bad_tool_arguments_go_back_to_the_model(
 
 def test_tool_arguments_are_cleaned(client, auth_headers, fake_llm):
     fake_llm.rounds = [
-        total_sales(region="west", brand="navratna", date_to="", extra="x"),
-        ("Done.",),
+        total_sales(region="west", brand="navratna", date_to="", extra="x")
     ]
     events = chat_as(client, auth_headers, "admin01")
     assert events[0][1]["label"] == "get_total_sales(region=West, brand=Navratna)"
-    [result] = tool_results(fake_llm.calls[1])
-    assert (result["region"], result["brand"]) == ("West", "Navratna")
+    assert "in the West region for Navratna," in reply_text(events)
 
 
 def test_unknown_tool_is_reported_to_the_model(client, auth_headers, fake_llm):
@@ -293,12 +323,43 @@ def test_unknown_tool_is_reported_to_the_model(client, auth_headers, fake_llm):
 
 
 def test_tool_loop_stops_after_max_rounds(client, auth_headers, fake_llm):
-    fake_llm.rounds = [total_sales(region="West")]  # asks again and again
+    # Asks again and again with a date the tool cannot read.
+    fake_llm.rounds = [total_sales(date_from="01/04/2025")]
     events = chat_as(client, auth_headers, "admin01")
     assert len(fake_llm.calls) == MAX_TOOL_ROUNDS
     assert fake_llm.tools_sent[-1] is None  # the last call must answer in text
     assert names(events).count("tool") == MAX_TOOL_ROUNDS - 1
     assert events[-1][1]["llm_calls"] == MAX_TOOL_ROUNDS
+
+
+# ---------- warm-up ----------
+
+
+def test_warm_up_sends_the_same_prompt_and_tools(client, auth_headers, fake_llm):
+    """Ollama only reuses its work when the start of the request is the same."""
+    headers = auth_headers("rm_north")
+    assert client.post("/chat/warmup", headers=headers).status_code == 202
+    client.post("/chat", json=QUESTION, headers=headers)
+
+    [warm_up] = fake_llm.warm_ups
+    assert warm_up["messages"][0] == fake_llm.calls[0][0]
+    assert warm_up["tools"] == fake_llm.tools_sent[0]
+    assert warm_up["options"] == {"num_predict": 1}
+
+
+def test_warm_up_ignores_a_model_that_is_down(client, auth_headers, fake_llm):
+    fake_llm.fail = True
+    response = client.post("/chat/warmup", headers=auth_headers("analyst01"))
+    assert response.status_code == 202
+
+
+def test_warm_up_needs_login_and_permission(
+    anon_client, client, auth_headers, fake_llm
+):
+    assert_error(anon_client.post("/chat/warmup"), 401, "NOT_AUTHENTICATED")
+    response = client.post("/chat/warmup", headers=auth_headers("viewer01"))
+    assert_error(response, 403, "PERMISSION_DENIED")
+    assert fake_llm.warm_ups == []
 
 
 # ---------- Stop ----------

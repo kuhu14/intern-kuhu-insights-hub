@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     llm_connect_timeout_seconds: float = Field(
         5.0, gt=0, validation_alias="LLM_CONNECT_TIMEOUT_SECONDS"
     )
+    # How long Ollama keeps the model in memory after a call (about 5.5 GB for
+    # llama3.1:8b). Loading it again makes the next question wait.
+    llm_keep_alive: str = Field("30m", validation_alias="LLM_KEEP_ALIVE")
     # Extra tries after a failed call (so 2 means up to 3 calls), waiting
     # backoff, then 2x backoff, ... seconds between them.
     llm_max_retries: int = Field(2, ge=0, validation_alias="LLM_MAX_RETRIES")

@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator, Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -42,6 +42,19 @@ async def events_in_thread(events: Iterator[str]) -> AsyncIterator[str]:
             yield event
     finally:
         events.close()
+
+
+@router.post(
+    "/warmup",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Load the model before the first question",
+)
+def warm_up(
+    user: ChatUser, llm: LLMDep, sales: SalesDep, background: BackgroundTasks
+) -> None:
+    """Called when the chat page opens. Answers at once; the model loads after."""
+    tools = ChatTools(sales, user.region_scope, user.brand_scope)
+    background.add_task(ChatService(llm, user, tools).warm_up)
 
 
 @router.post(

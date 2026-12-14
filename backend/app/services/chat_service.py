@@ -13,10 +13,14 @@ Events, each `event: <name>` plus one line of JSON `data`:
 Every stream ends with exactly one done or error event, unless the user stops it.
 
 The tool loop: the model is called with the tools. If it asks for a tool, the
-tool runs (with the user's scope), its result is added to the conversation and
-the model is called again. That repeats until the model answers in text, at
-most MAX_TOOL_ROUNDS times; the last call is made without tools so it must
-answer.
+tool runs (with the user's scope). A tool that worked, or refused the user, comes
+with a finished answer, which is sent as it is: no second model call, so the
+user waits half as long. Otherwise (the model got the arguments wrong) the result
+is added to the conversation and the model is called again, at most
+MAX_TOOL_ROUNDS times; the last call is made without tools so it must answer.
+
+warm_up() loads the model and lets Ollama read the system prompt and the tools
+before the first question; Ollama then reuses that work.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from app.services.chat_tools import CHAT_TOOLS, ChatTools
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v2"
+SYSTEM_PROMPT = "chat_system_v3"
 MAX_TOOL_ROUNDS = 3
 
 
@@ -66,6 +70,21 @@ class ChatService:
             {"role": "system", "content": system},
             *({"role": m.role, "content": m.content} for m in history),
         ]
+
+    def warm_up(self) -> None:
+        """Get Ollama ready for this user's first question. Never raises: if the
+        model is down, the question itself reports it."""
+        messages = [
+            *self.build_messages([]),
+            {"role": "user", "content": "Hi"},
+        ]
+        try:
+            # One token is enough: only the loading and reading matter.
+            self._llm.chat(
+                messages, purpose="chat", tools=CHAT_TOOLS, options={"num_predict": 1}
+            )
+        except LLMError:
+            logger.warning("chat_warm_up status=error")
 
     def stream(self, history: Sequence[ChatMessage]) -> Iterator[str]:
         """Yield SSE events for the reply. Closing this generator (the user
@@ -122,9 +141,11 @@ class ChatService:
                     ],
                 }
             )
+            replies: list[str | None] = []
             for call in result.tool_calls:
                 tool_calls += 1
                 outcome = self._tools.run(call)
+                replies.append(outcome.reply)
                 yield sse(
                     "tool",
                     {
@@ -141,6 +162,11 @@ class ChatService:
                         "content": json.dumps(outcome.result, ensure_ascii=False),
                     }
                 )
+            if all(replies):
+                # dict.fromkeys: the same answer twice is written once.
+                text = "\n".join(dict.fromkeys(r for r in replies if r))
+                yield sse("token", {"text": f"\n{text}" if result.content else text})
+                break
 
         yield sse(
             "done",

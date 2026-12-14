@@ -61,7 +61,11 @@ class FakeStream {
 }
 
 let stream: FakeStream;
-let fetchMock: ReturnType<typeof vi.fn>;
+type FetchMock = ReturnType<
+  typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>
+>;
+let fetchMock: FetchMock; // chat questions only
+let warmUpMock: FetchMock;
 
 beforeEach(() => {
   stream = new FakeStream();
@@ -71,7 +75,10 @@ beforeEach(() => {
       headers: { "Content-Type": "text/event-stream" },
     });
   });
-  vi.stubGlobal("fetch", fetchMock);
+  warmUpMock = vi.fn(async () => new Response(null, { status: 202 }));
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url.endsWith("/chat/warmup") ? warmUpMock(url, init) : fetchMock(url, init),
+  );
 });
 
 afterEach(() => {
@@ -92,11 +99,11 @@ async function ask(text: string) {
 }
 
 function sentMessages(call = 0) {
-  return JSON.parse(fetchMock.mock.calls[call][1].body).messages;
+  return JSON.parse(fetchMock.mock.calls[call][1].body as string).messages;
 }
 
 describe("ChatView", () => {
-  it("shows the reply token by token, with the tool it used", async () => {
+  it("shows the reply token by token, without the tool it used", async () => {
     renderChat();
     await ask("What are the total sales in the West?");
 
@@ -106,13 +113,8 @@ describe("ChatView", () => {
     expect(await screen.findByText(/Thinking/)).toBeInTheDocument();
 
     stream.push(WEST_TOOL + sse("token", { text: "West: " }));
-    expect(
-      await screen.findByText("get_total_sales(region=West)"),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Used tool:/)).toHaveTextContent(
-      "Used tool: get_total_sales(region=West)",
-    );
     expect(await screen.findByText("West:")).toBeInTheDocument();
+    expect(screen.queryByText(/get_total_sales|tool/i)).not.toBeInTheDocument();
 
     stream.push(sse("token", { text: "₹18,726,486.86" }));
     expect(await screen.findByText("West: ₹18,726,486.86")).toBeInTheDocument();
@@ -131,7 +133,7 @@ describe("ChatView", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));
 
-    const signal: AbortSignal = fetchMock.mock.calls[0][1].signal;
+    const signal = fetchMock.mock.calls[0][1].signal!;
     expect(signal.aborted).toBe(true);
     expect(await screen.findByText("Stopped.")).toBeInTheDocument();
     expect(screen.getByText("The total")).toBeInTheDocument();
@@ -179,19 +181,16 @@ describe("ChatView", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("marks a tool that returned an error", async () => {
+  it("loads the model as soon as the page opens, and carries on if it fails", async () => {
+    warmUpMock.mockRejectedValueOnce(new TypeError("offline"));
     renderChat();
-    await ask("West total?");
-    stream.push(
-      sse("tool", {
-        name: "get_total_sales",
-        arguments: { region: "West" },
-        label: "get_total_sales(region=West)",
-        ok: false,
-      }) + DONE,
-    );
+    expect(warmUpMock).toHaveBeenCalledTimes(1);
+    expect(warmUpMock.mock.calls[0][1].method).toBe("POST");
+
+    await ask("Hi");
+    stream.push(sse("token", { text: "Hello!" }) + DONE);
     stream.end();
-    expect(await screen.findByText(/it returned an error/)).toBeInTheDocument();
+    expect(await screen.findByText("Hello!")).toBeInTheDocument();
   });
 
   it("shows an error event from the API", async () => {
@@ -230,6 +229,7 @@ describe("ChatView", () => {
       screen.getByText(/Your role cannot use the assistant/),
     ).toBeVisible();
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(warmUpMock).not.toHaveBeenCalled();
   });
 
   it("does not send an empty or too-long message", async () => {

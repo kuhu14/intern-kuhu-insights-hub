@@ -6,6 +6,7 @@ the ollama package directly, so the model can change through settings alone:
     OLLAMA_URL       where Ollama runs (default http://localhost:11434)
     LLM_MODEL_LABEL  model for bulk labelling (the 40 notes)
     LLM_MODEL_CHAT   model for /chat
+    LLM_KEEP_ALIVE   how long the model stays in memory after a call
 
 Each call logs one line with the model, input tokens, output tokens and response
 time. Prompts and replies are never logged: they can hold customer data.
@@ -165,6 +166,7 @@ class LLMClient:
                     format=format,
                     tools=list(tools) if tools else None,
                     options=self._options(purpose, options),
+                    keep_alive=self._cfg.llm_keep_alive,
                 )
             except Exception as exc:
                 if _is_retryable(exc) and attempt < max_attempts:
@@ -235,6 +237,7 @@ class LLMClient:
                     messages=list(messages),
                     tools=list(tools) if tools else None,
                     options=self._options(purpose, options),
+                    keep_alive=self._cfg.llm_keep_alive,
                     stream=True,
                 )
                 for part in stream:

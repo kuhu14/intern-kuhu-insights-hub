@@ -4,14 +4,19 @@ There is one tool, get_total_sales. It goes through SalesService.summarize,
 the same code as GET /sales/summary, so the scope checks are the same: a
 regional manager asking for another region gets an error back, never data.
 
-A tool never raises: problems go back to the model as {"error": "..."}, so it
-can tell the user what went wrong.
+The app writes the answer itself (ToolOutcome.reply), so the model is not called
+a second time just to repeat the figure. On a laptop CPU that halves the wait,
+and the figure cannot be copied wrongly.
+
+A tool never raises: a problem the model can fix, such as a wrong date format,
+goes back to it as {"error": "..."} without a reply, so it can try again.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from pydantic import ValidationError
@@ -26,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 TOTAL_SALES_FILTERS = ("region", "brand", "date_from", "date_to")
 EMPTY_VALUES = {"", "null", "none", "all", "any"}
+DATA_START = date(2025, 4, 1)
+DATA_END = date(2026, 9, 28)
 
 # Sent to the model in Ollama's `tools` format.
 GET_TOTAL_SALES_TOOL: dict[str, Any] = {
@@ -69,8 +76,9 @@ CHAT_TOOLS = [GET_TOTAL_SALES_TOOL]
 class ToolOutcome:
     label: str  # shown to the user, e.g. get_total_sales(region=West)
     arguments: dict[str, str]  # the cleaned arguments that were used
-    result: dict[str, Any]  # sent back to the model
+    result: dict[str, Any]  # sent back to the model if it has to answer
     ok: bool
+    reply: str | None = None  # the finished answer; None: the model must go on
 
 
 def clean_arguments(raw: dict[str, Any]) -> dict[str, str]:
@@ -101,6 +109,26 @@ def format_inr(value: float) -> str:
     return f"{value:,.2f}"
 
 
+def long_date(day: date) -> str:
+    return f"{day.day} {day:%B %Y}"
+
+
+def total_sales_reply(params: SalesSummaryParams, result: dict[str, Any]) -> str:
+    """The answer to the user, saying exactly what the figure covers."""
+    region, brand = result["region"], result["brand"]
+    where = region if region == "all regions" else f"the {region} region"
+    start = long_date(params.date_from or DATA_START)
+    end = long_date(params.date_to or DATA_END)
+    covers = f"in {where} for {brand}, from {start} to {end}"
+    if result["invoice_lines"] == 0:
+        return f"There are no sales {covers}."
+    return (
+        f"Total sales {covers}, are ₹{result['net_value_text']} "
+        f"({result['quantity']:,.0f} units in {result['invoice_lines']:,} "
+        "invoice lines)."
+    )
+
+
 class ChatTools:
     def __init__(
         self, sales: SalesService, scope_region: str | None, scope_brand: str | None
@@ -122,7 +150,7 @@ class ChatTools:
             arguments["brand"] = (
                 self._match_brand(arguments["brand"]) or arguments["brand"]
             )
-        result = self._total_sales(arguments)
+        result, reply = self._total_sales(arguments)
         ok = "error" not in result
         logger.info("chat_tool tool=%s status=%s", call.name, "ok" if ok else "error")
         return ToolOutcome(
@@ -130,6 +158,7 @@ class ChatTools:
             arguments=arguments,
             result=result,
             ok=ok,
+            reply=reply,
         )
 
     def _match_brand(self, brand: str) -> str | None:
@@ -139,12 +168,16 @@ class ChatTools:
                 return known
         return None
 
-    def _total_sales(self, arguments: dict[str, str]) -> dict[str, Any]:
+    def _total_sales(
+        self, arguments: dict[str, str]
+    ) -> tuple[dict[str, Any], str | None]:
+        """The result for the model, and the answer for the user if there is one."""
         filters = dict(arguments)
         brand = filters.get("brand")
         if brand and self._scope_brand is None and brand not in self._sales.brands():
             known = ", ".join(self._sales.brands())
-            return {"error": f"Unknown brand {brand}. Brands: {known}."}
+            message = f"Unknown brand {brand}. Brands: {known}."
+            return {"error": message}, message
         # A scoped user naming another brand: summarize() refuses it below.
         try:
             params = SalesSummaryParams(**filters)
@@ -153,12 +186,12 @@ class ChatTools:
             problems = "; ".join(
                 e["msg"].removeprefix("Value error, ") for e in exc.errors()
             )
-            return {"error": f"Invalid filters: {problems}"}
+            return {"error": f"Invalid filters: {problems}"}, None
         except (AuthError, NotFoundError) as exc:
-            return {"error": exc.message}
+            return {"error": exc.message}, exc.message
 
         # What the figure covers: the user's scope always applies.
-        return {
+        result = {
             "net_value": totals["net_value"],
             "net_value_text": format_inr(totals["net_value"]),
             "currency": "INR",
@@ -166,6 +199,7 @@ class ChatTools:
             "invoice_lines": totals["row_count"],
             "region": filters.get("region") or self._scope_region or "all regions",
             "brand": filters.get("brand") or self._scope_brand or "all brands",
-            "date_from": filters.get("date_from", "2025-04-01 (start of data)"),
-            "date_to": filters.get("date_to", "2026-09-28 (end of data)"),
+            "date_from": filters.get("date_from", f"{DATA_START} (start of data)"),
+            "date_to": filters.get("date_to", f"{DATA_END} (end of data)"),
         }
+        return result, total_sales_reply(params, result)

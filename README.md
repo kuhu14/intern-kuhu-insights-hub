@@ -420,8 +420,9 @@ ollama list
 ```
 
 On a laptop with 8 GB RAM, use `llama3.2:3b` instead and set both model names in `.env`.
-The first question after Ollama starts loads the model into memory, which can take
-about a minute on a CPU.
+Opening the chat page loads the model into memory in the background, which takes about
+half a minute on a CPU. It then stays loaded for `LLM_KEEP_ALIVE` (about 5.5 GB of memory),
+and a typical answer takes 5 to 12 seconds.
 
 ### Settings (`.env`)
 
@@ -432,6 +433,7 @@ about a minute on a CPU.
 | `LLM_MODEL_CHAT`      | `llama3.1:8b`            | Model for `/chat`                                |
 | `LLM_TIMEOUT_SECONDS` | `120`                    | Longest wait for the next piece of a reply       |
 | `LLM_MAX_RETRIES`     | `2`                      | Extra tries when Ollama is down, slow or busy    |
+| `LLM_KEEP_ALIVE`      | `30m`                    | How long the model stays in memory after a call  |
 
 Each model call logs one line with the model, token counts and time. Prompts and
 replies are never logged, because they can hold customer data.
@@ -459,13 +461,14 @@ Log in as a user whose role has `use_ai_chat` (every role except viewer) and ope
 
 - The reply appears token by token; **Stop** ends it, and the model stops too.
 - For sales totals the model calls the tool `get_total_sales(region?, brand?,
-  date_from?, date_to?)`. The page shows a line such as
-  "Used tool: get_total_sales(region=West)".
+  date_from?, date_to?)`, and the app writes the answer from its result. The model is
+  not called a second time, which halves the wait. The page does not show the tool.
 - The tool uses the same scoped service as `/sales/summary`, so it only sees the user's
   own data: admin01 gets West = ₹18,726,486.86, while rm_north asking for West gets
   "You can only see the North region."
 - A viewer gets 403. The system prompts are versioned files in
-  `backend/app/llm/prompts/` (`chat_system_v1.md`, `chat_system_v2.md`).
+  `backend/app/llm/prompts/` (`chat_system_v1.md` to `chat_system_v3.md`; v3 is in use).
+- `POST /chat/warmup` loads the model; the page calls it when it opens.
 
 `POST /chat` streams Server-Sent Events: `token` (a piece of the reply), `tool` (a tool
 was used), then `done` (token counts and time) or `error`.

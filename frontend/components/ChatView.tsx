@@ -3,18 +3,20 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { hasPermission, useSession } from "@/components/SessionContext";
 import { ApiError } from "@/lib/api";
-import { streamChat, type ChatEvent, type ChatMessage } from "@/lib/chat";
+import {
+  streamChat,
+  warmUpChat,
+  type ChatEvent,
+  type ChatMessage,
+} from "@/lib/chat";
 import { chatSuggestions } from "@/lib/chatSuggestions";
 
 const MAX_LENGTH = 4000; // the API refuses longer messages
 const MAX_HISTORY = 20; // the API takes at most 20 messages
 
-type ToolUse = { label: string; ok: boolean };
-
 type Turn = {
   role: ChatMessage["role"];
   content: string;
-  tools: ToolUse[];
   // Only for the assistant's turns.
   status?: "waiting" | "streaming" | "done" | "stopped" | "error";
   error?: string;
@@ -50,6 +52,12 @@ export function ChatView() {
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Load the model while the user is still reading or typing.
+  const canChat = session !== null && hasPermission(session, "use_ai_chat");
+  useEffect(() => {
+    if (canChat) void warmUpChat();
+  }, [canChat]);
+
   // Leaving the page stops a reply that is still streaming.
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -74,11 +82,7 @@ export function ChatView() {
         }));
         break;
       case "tool":
-        updateReply((reply) => ({
-          ...reply,
-          tools: [...reply.tools, { label: event.label, ok: event.ok }],
-        }));
-        break;
+        break; // how the answer was found is not shown to the user
       case "done":
         updateReply((reply) => ({ ...reply, status: "done" }));
         break;
@@ -101,12 +105,12 @@ export function ChatView() {
     const text = message.trim();
     if (!text || busy || text.length > MAX_LENGTH) return;
 
-    const question: Turn = { role: "user", content: text, tools: [] };
+    const question: Turn = { role: "user", content: text };
     const messages = history([...turns, question]);
     setTurns((current) => [
       ...current,
       question,
-      { role: "assistant", content: "", tools: [], status: "waiting" },
+      { role: "assistant", content: "", status: "waiting" },
     ]);
     setInput("");
 
@@ -137,7 +141,7 @@ export function ChatView() {
     controllerRef.current?.abort();
   }
 
-  if (session && !hasPermission(session, "use_ai_chat")) {
+  if (session && !canChat) {
     return (
       <p className="mt-4 text-slate-700">
         Your role cannot use the assistant. Ask an admin if you need it.
@@ -211,28 +215,13 @@ export function ChatView() {
                 className="flex max-w-[85%] flex-col items-start gap-2 self-start"
               >
                 <span className="sr-only">Assistant: </span>
-                {turn.tools.map((tool, toolIndex) => (
-                  <p
-                    key={toolIndex}
-                    className={`rounded-lg px-3 py-1.5 text-sm wrap-anywhere ${
-                      tool.ok
-                        ? "bg-slate-100 text-slate-700"
-                        : "bg-amber-100 text-amber-950"
-                    }`}
-                  >
-                    Used tool: <code>{tool.label}</code>
-                    {tool.ok ? null : " (no data: it returned an error)"}
-                  </p>
-                ))}
                 {turn.content ? (
                   <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
                     {turn.content}
                   </p>
                 ) : null}
                 {turn.status === "waiting" ? (
-                  <p className="text-slate-600">
-                    Thinking... the first reply can take up to a minute.
-                  </p>
+                  <p className="text-slate-600">Thinking...</p>
                 ) : null}
                 {turn.status === "stopped" ? (
                   <p className="text-sm text-slate-600">Stopped.</p>
