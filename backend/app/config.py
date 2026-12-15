@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     postgres_db: str = Field("insights_hub", validation_alias="POSTGRES_DB")
     postgres_host: str = Field("localhost", validation_alias="POSTGRES_HOST")
     postgres_port: int = Field(5432, validation_alias="POSTGRES_PORT")
+    
+    # The login the Week 9 SQL tool uses (migration 0007): SELECT on
+    # v_sales_scoped only, 5 s statement timeout. Set its password in .env, then
+    # run scripts/set_readonly_password.py.
+    readonly_app_user: str = Field("readonly_app", validation_alias="READONLY_APP_USER")
+    readonly_app_password: str = Field("", validation_alias="READONLY_APP_PASSWORD")
 
     # Login tokens (Week 7). The secret signs every JWT, so it lives only in .env;
     # there is no default, and the app will not start without a long one.
@@ -77,6 +83,12 @@ class Settings(BaseSettings):
             port=self.postgres_port,
             database=self.postgres_db,
         )
-
+    
+    @property
+    def readonly_database_url(self) -> URL:
+        """Same database, but logged in as readonly_app."""
+        return self.database_url.set(
+            username=self.readonly_app_user, password=self.readonly_app_password
+        )
 
 settings = Settings()
