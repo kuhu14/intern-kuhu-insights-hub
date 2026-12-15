@@ -5,6 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.db.session import engine
 from app.errors import AuthError
+from app.repositories.chat_log_repository import ChatLogRepository
 from app.repositories.protocol import SalesRepositoryProtocol
 from app.repositories.sales_repository import DataScope
 from app.repositories.user_repository import UserRecord, UserRepository
@@ -28,6 +29,11 @@ def get_sales_repository(request: Request) -> SalesRepositoryProtocol:
 
 def get_user_repository() -> UserRepository:
     return UserRepository(engine)
+
+
+def get_chat_log_repository() -> ChatLogRepository:
+    """chat_log is written with the app's own login, never readonly_app."""
+    return ChatLogRepository(engine)
 
 
 def get_auth_service(

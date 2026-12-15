@@ -236,14 +236,16 @@ Schema diagram: [`docs/erd.md`](docs/erd.md).
 2. Start Postgres 16, either way:
    - **Docker:** `docker compose up -d` (repo root)
    - **Local install:** install PostgreSQL 16, then create the user and database from `.env`:
-     `CREATE USER insights WITH PASSWORD '...'; CREATE DATABASE insights_hub OWNER insights;`
+     `CREATE USER insights WITH PASSWORD '...' CREATEROLE; CREATE DATABASE insights_hub OWNER insights;`
+     (`CREATEROLE` lets migration 0007 create the `readonly_app` role.)
 3. From `backend/` with the venv active:
 
 ```powershell
 pip install -r requirements.txt
-python -m alembic upgrade head      # 0001 tables, 0002 indexes, 0003 view v_sales_denorm, 0004 users, 0005 token_version
+python -m alembic upgrade head      # 0001 tables ... 0006 view v_sales_scoped, 0007 role readonly_app, 0008 chat_log
 python scripts/seed_db.py           # masters from Excel, sales from clean CSV; safe to re-run
 python scripts/seed_users.py        # Week 7 users (Argon2id hashes) and role_permissions; safe to re-run
+python scripts/set_readonly_password.py  # Week 9: readonly_app gets READONLY_APP_PASSWORD from .env
 ```
 
 The seed prints: regions 4, states 12, distributors 24, brands 8, skus 23, sales 5,418,
@@ -277,7 +279,7 @@ $env:REPOSITORY = "postgres"; python -m pytest    # postgres mode
 ### Migrations
 
 ```powershell
-python -m alembic current           # 0004 (head)
+python -m alembic current           # 0008 (head)
 python -m alembic downgrade base    # drop everything
 python -m alembic upgrade head      # rebuild
 ```
@@ -288,17 +290,22 @@ python -m alembic upgrade head      # rebuild
 | `0002_add_indexes`        | Indexes on `sales(invoice_date)`, `sales(distributor_id)`, `sales(sku_id)` |
 | `0003` (`v_sales_denorm`) | View joining sales to distributor, state, region, SKU and brand            |
 | `0004_users`              | `users` and `role_permissions` tables for login and roles (Week 7)         |
+| `0005` (`token_version`)  | Triggers that log a user out when they or their role change (Week 7)       |
+| `0006` (`v_sales_scoped`) | View for the SQL assistant, filtered by `app.region_scope`/`brand_scope`   |
+| `0007` (`readonly_app`)   | Role for the SQL tool: SELECT on `v_sales_scoped` only, 5 s timeout        |
+| `0008` (`chat_log`)       | One row per chat answer, with the user's thumbs up or down (Week 9)        |
 
 Index evidence (EXPLAIN ANALYZE before/after): [`docs/week04-explain.md`](docs/week04-explain.md).
 View checks: [`docs/week04-view-checks.sql`](docs/week04-view-checks.sql).
 
 ### Database settings (`.env`)
 
-| Variable                                              | Default                         | Purpose              |
-| ----------------------------------------------------- | ------------------------------- | -------------------- |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `insights` / – / `insights_hub` | Login and database   |
-| `POSTGRES_HOST` / `POSTGRES_PORT`                     | `localhost` / `5432`            | Where Postgres runs  |
-| `REPOSITORY`                                          | `file`                          | `file` or `postgres` |
+| Variable                                              | Default                         | Purpose               |
+| ----------------------------------------------------- | ------------------------------- | --------------------- |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `insights` / – / `insights_hub` | Login and database    |
+| `POSTGRES_HOST` / `POSTGRES_PORT`                     | `localhost` / `5432`            | Where Postgres runs   |
+| `REPOSITORY`                                          | `file`                          | `file` or `postgres`  |
+| `READONLY_APP_USER` / `READONLY_APP_PASSWORD`         | `readonly_app` / –              | Week 9 SQL tool login |
 
 ## Frontend (Week 5)
 
@@ -426,14 +433,14 @@ and a typical answer takes 5 to 12 seconds.
 
 ### Settings (`.env`)
 
-| Variable              | Default                  | Purpose                                          |
-| --------------------- | ------------------------ | ------------------------------------------------ |
-| `OLLAMA_URL`          | `http://localhost:11434` | Where Ollama runs                                |
-| `LLM_MODEL_LABEL`     | `llama3.1:8b`            | Model for labelling the 40 notes                 |
-| `LLM_MODEL_CHAT`      | `llama3.1:8b`            | Model for `/chat`                                |
-| `LLM_TIMEOUT_SECONDS` | `120`                    | Longest wait for the next piece of a reply       |
-| `LLM_MAX_RETRIES`     | `2`                      | Extra tries when Ollama is down, slow or busy    |
-| `LLM_KEEP_ALIVE`      | `30m`                    | How long the model stays in memory after a call  |
+| Variable              | Default                  | Purpose                                         |
+| --------------------- | ------------------------ | ----------------------------------------------- |
+| `OLLAMA_URL`          | `http://localhost:11434` | Where Ollama runs                               |
+| `LLM_MODEL_LABEL`     | `llama3.1:8b`            | Model for labelling the 40 notes                |
+| `LLM_MODEL_CHAT`      | `llama3.1:8b`            | Model for `/chat`                               |
+| `LLM_TIMEOUT_SECONDS` | `120`                    | Longest wait for the next piece of a reply      |
+| `LLM_MAX_RETRIES`     | `2`                      | Extra tries when Ollama is down, slow or busy   |
+| `LLM_KEEP_ALIVE`      | `30m`                    | How long the model stays in memory after a call |
 
 Each model call logs one line with the model, token counts and time. Prompts and
 replies are never logged, because they can hold customer data.
@@ -456,12 +463,16 @@ a wrong reply gets one retry, then the note is recorded as failed. Results go to
 
 ### Chat
 
+Since Week 9 the chat writes SQL instead of calling `get_total_sales`: see
+"Ask your data (Week 9)" below. This section describes Week 8.
+
 Log in as a user whose role has `use_ai_chat` (every role except viewer) and open
 **Chat**. Ask, for example, "What are the total sales in the West region?"
 
 - The reply appears token by token; **Stop** ends it, and the model stops too.
-- For sales totals the model calls the tool `get_total_sales(region?, brand?,
-  date_from?, date_to?)`, and the app writes the answer from its result. The model is
+- For sales totals the model calls the tool
+  `get_total_sales(region?, brand?, date_from?, date_to?)`, and the app writes the
+  answer from its result. The model is
   not called a second time, which halves the wait. The page does not show the tool.
 - The tool uses the same scoped service as `/sales/summary`, so it only sees the user's
   own data: admin01 gets West = ₹18,726,486.86, while rm_north asking for West gets
@@ -492,6 +503,128 @@ python -m pytest tests/test_chat.py tests/test_llm_labels.py tests/test_llm_clie
 Changing a user (role, scope, status, password) or their role's permissions logs that
 user out at once (migration 0005, see "Set up the database from scratch"). Region and
 brand managers only see their own region or brand in the filter dropdowns.
+
+## Ask your data (Week 9)
+
+The chat now answers questions about the sales data by writing its own SQL. Ask,
+for example, "Which region had the highest net sales in FY 2025-26?" The answer
+shows the SQL that ran, the result table, a chart when the result is a series,
+and an explanation: the direct answer, a short paragraph on what it means for the
+business and, for 3 or more rows, a small table of the key figures. Each answer
+can be rated with 👍 or 👎.
+
+### Set up (first time only)
+
+1. In `.env`, set `READONLY_APP_PASSWORD` to a long random password (see
+   `.env.example`).
+2. From `backend/` with the venv active:
+
+```powershell
+python -m alembic upgrade head            # 0006 v_sales_scoped, 0007 readonly_app, 0008 chat_log
+python scripts/set_readonly_password.py   # gives readonly_app the password from .env
+```
+
+On a local Postgres install, the app's user needs `CREATEROLE` once for migration
+0007 (see "Set up the database from scratch").
+
+The chat asks Ollama for a 6,144-token context (`CHAT_CONTEXT_TOKENS` in
+`app/llm/client.py`) instead of the default 4,096, so the prompt, the rows and an
+explained answer all fit. That uses about 0.25 GB more memory.
+
+### How a question is answered
+
+1. **Guardrails** (`app/services/guardrails.py`) run before the model. A request to
+   change or delete data, for passwords, for a forecast, or for data the set does
+   not have gets a fixed reply: no model call and no SQL.
+2. **The model** gets the system prompt `app/llm/prompts/chat_system_v8.md` (v1 to v8
+   are kept), the schema notes from Part 1 of
+   [`docs/schema_for_llm.md`](docs/schema_for_llm.md), and one tool:
+   `run_sql(sql)`.
+3. **The SQL is checked** (`app/services/sql_validator.py`, sqlglot): one `SELECT`
+   that reads only `v_sales_scoped`, no other tables and no functions such as
+   `pg_sleep`. `LIMIT 200` is added, `ROUND(x)` becomes `ROUND(x, 2)`, and a
+   grouped, sorted query's `LIMIT 1` is removed, so "which region was highest"
+   returns every region with the answer first.
+4. **The SQL runs as `readonly_app`**, which can only `SELECT` from `v_sales_scoped`,
+   in a read-only transaction. `SET LOCAL app.region_scope / app.brand_scope` limits
+   the view to the user's own data, so rm_north only ever sees North. Postgres
+   cancels any statement after 5 s. A refused or failed query goes back to the model
+   to correct, up to 3 tries. For a result of a name (or month) and a number with 3
+   or more rows, the app also tells the model which row is the highest and which
+   the lowest, so the explanation never picks them wrongly.
+5. **The page shows** the SQL, the rows and, for two columns, a chart (a line over
+   time in date order, bars for names), then the model's explanation. Tables, lists and bold text
+   in the explanation are shown as such (`components/ReplyText.tsx`); the reply is
+   never run as HTML.
+6. **The answer is recorded** in `chat_log`, and the user can rate it.
+
+`POST /chat` streams Server-Sent Events: `token`, `tool`, `sql_result` (SQL, rows,
+chart), then `done` (with `chat_id`) or `error`.
+
+### chat_log and feedback
+
+Migration 0008 adds `chat_log`: one row per answered question with `user_id`, the
+question and reply, the last SQL that ran and its `row_count`, `duration_ms`, the
+number of model and tool calls, and `status` (`ok`, `guardrail` or `error`).
+`POST /chat/{chat_id}/feedback` with `{"rating": "up"}` or `{"rating": "down"}`
+stores 1 or -1 in `feedback`. Only the user who asked can rate an answer.
+`readonly_app` cannot read `chat_log`, so the model's SQL never sees other users'
+questions. The log file gets only ids, counts and times, never a question, reply
+or SQL.
+
+The latest answers and their ratings, from `backend/`:
+
+```powershell
+python -c "from sqlalchemy import text; from app.db.session import engine; c = engine.connect(); [print(r) for r in c.execute(text('SELECT chat_id, user_id, status, row_count, duration_ms, feedback FROM chat_log ORDER BY chat_id DESC LIMIT 10'))]"
+```
+
+### Evaluation
+
+`scripts/eval_ask_data.py` asks the 22 questions in
+`datasets/week09/week09_question_set.xlsx` through the real app and model, grades
+the answers and adds a run to
+[`docs/week09-eval-report.md`](docs/week09-eval-report.md). Each run takes about 20
+to 25 minutes on a laptop CPU.
+
+```powershell
+python scripts/eval_ask_data.py --note "what changed"     # all 22, as admin01
+python scripts/eval_ask_data.py --prompt chat_system_v6   # an older prompt
+python scripts/eval_ask_data.py --user rm_north --no-report  # scope check only
+```
+
+| Run | Prompt | Answerable | Guardrails |
+| --- | ------ | ---------- | ---------- |
+| 1   | v5     | 12/18      | 4/4        |
+| 2   | v6     | 15/18      | 4/4        |
+| 3   | v7     | 17/18      | 4/4        |
+| 4   | v8     | 18/18      | 4/4        |
+
+The report names the cause of every wrong answer. Run 4 (v8) got all 18 right,
+including Q17 ("which distributors had no sales"), wrong in every earlier run.
+
+### Week 9 tests
+
+Tests use a fake model, so they need no Ollama; the SQL tests need `readonly_app`
+(skipped if `READONLY_APP_PASSWORD` is not set).
+
+- `tests/test_scoped_view.py`: `v_sales_scoped` and `SET LOCAL`; rm_north sees only
+  North.
+- `tests/test_readonly_role.py`: `readonly_app` reads only the view; `DELETE` fails
+  and `pg_sleep` is cancelled after about 5 s.
+- `tests/test_sql_validator.py`, `tests/test_sql_tool.py`: what SQL is allowed, the
+  `LIMIT`, rounding and the scope.
+- `tests/test_answer_flow.py`: SQL, then rows, then the explanation, the chart, and
+  the highest and lowest row the app works out for the model.
+- `tests/test_guardrails.py`: the fixed replies and the "data changed" correction.
+- `tests/test_eval_grading.py`: the evaluation script's grading.
+- `tests/test_chat_log.py`: what is recorded, and the thumbs up and down.
+- `tests/test_llm_client.py`: the 6,144-token chat context.
+- Frontend: `components/ReplyText.test.tsx` (paragraphs, lists and tables in the
+  reply, never HTML) and `components/SqlAnswer.test.tsx` (months in date order).
+
+```powershell
+python -m pytest tests/test_scoped_view.py tests/test_readonly_role.py tests/test_sql_validator.py tests/test_sql_tool.py tests/test_answer_flow.py tests/test_guardrails.py tests/test_eval_grading.py tests/test_chat_log.py tests/test_llm_client.py -q
+```
 
 ## Branch Rules
 

@@ -6,8 +6,16 @@ Events, each `event: <name>` plus one line of JSON `data`:
     token  {"text": "..."}                     a piece of the reply, in order
     tool   {"name": .., "arguments": {..}, "label": "get_total_sales(region=West)",
             "ok": true}                        the model used a tool
+    sql_result {"sql": .., "columns": [..], "rows": [[..]], "row_count": ..,
+            "duration_ms": .., "truncated": false,
+            "chart": {"kind": "line" | "bar", "x": .., "y": ..} | null}
+                                               a run_sql query ran: the UI shows
+                                               the SQL, the table and the chart
     done   {"input_tokens": .., "output_tokens": .., "duration_ms": ..,
-            "llm_calls": .., "tool_calls": ..}
+            "llm_calls": .., "tool_calls": .., "chat_id": ..}
+                                               chat_id: the chat_log row, for
+                                               the thumbs up/down (null if it
+                                               could not be written)
     error  {"code": "LLM_UNAVAILABLE", "message": "..."}
 
 Every stream ends with exactly one done or error event, unless the user stops it.
@@ -19,6 +27,25 @@ user waits half as long. Otherwise (the model got the arguments wrong) the resul
 is added to the conversation and the model is called again, at most
 MAX_TOOL_ROUNDS times; the last call is made without tools so it must answer.
 
+run_sql (Week 9) returns rows, not an answer, so the model is called again to
+explain them. A query that was refused or failed goes back to the model with
+the error, so it can correct it: the first try and 2 corrections, then one
+call to answer, is MAX_TOOL_ROUNDS = 4. SqlTool gives up with an apology after
+the third failed try.
+
+Guardrails (Week 9): before any model call, the newest question is checked by
+guardrails.check_question. A request to change data, for credentials, for a
+forecast or for data that does not exist gets a fixed reply: no model call and
+no SQL, so done reports llm_calls 0. A reply that claims it changed data
+gets a correction added: nothing can be changed.
+
+chat_log (Week 9, Task 9): every question that gets a done or error event is
+written to the chat_log table with the user, the question, the reply, the last
+SQL that ran, its row count and how long the answer took. A question the user
+stopped is not recorded. If the table cannot be written, the user still gets
+the answer, with chat_id null. Nothing of the question, reply or SQL goes to the
+log file: only ids, counts and times.
+
 warm_up() loads the model and lets Ollama read the system prompt and the tools
 before the first question; Ollama then reuses that work.
 """
@@ -28,18 +55,32 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Iterator, Sequence
+from time import perf_counter
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.llm.client import LLMClient, LLMError
-from app.llm.prompt_files import load_system_prompt
+from app.llm.prompt_files import load_schema_notes, load_system_prompt
+from app.repositories.chat_log_repository import (
+    ChatLogEntry,
+    ChatLogRepository,
+    ChatStatus,
+)
 from app.repositories.user_repository import UserRecord
 from app.schemas.chat import ChatMessage
 from app.services.chat_tools import CHAT_TOOLS, ChatTools
+from app.services.guardrails import (
+    CHANGE_CORRECTION,
+    check_question,
+    claims_a_change,
+)
+from app.services.sql_tool import SqlResult, answer_data
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v3"
-MAX_TOOL_ROUNDS = 3
+SYSTEM_PROMPT = "chat_system_v8"
+MAX_TOOL_ROUNDS = 4  # run_sql: first try + 2 self-corrections + the answer
 
 
 def sse(event: str, data: dict[str, Any]) -> str:
@@ -54,14 +95,64 @@ def describe_scope(user: UserRecord) -> str:
 
 
 class ChatService:
-    def __init__(self, llm: LLMClient, user: UserRecord, tools: ChatTools) -> None:
+    def __init__(
+        self,
+        llm: LLMClient,
+        user: UserRecord,
+        tools: ChatTools,
+        chat_log: ChatLogRepository | None = None,
+    ) -> None:
         self._llm = llm
         self._user = user
         self._tools = tools
+        self._chat_log = chat_log  # None: nothing is recorded (warm-up, tests)
+
+    def _record(
+        self,
+        history: Sequence[ChatMessage],
+        started: float,
+        answer: list[str],
+        status: ChatStatus,
+        *,
+        last_sql: SqlResult | None = None,
+        llm_calls: int = 0,
+        tool_calls: int = 0,
+        guard_kind: str | None = None,
+    ) -> int | None:
+        """Write this question to chat_log; returns its chat_id, or None."""
+        if self._chat_log is None:
+            return None
+        entry = ChatLogEntry(
+            user_id=self._user.user_id,
+            question=history[-1].content,
+            answer="".join(answer),
+            sql_text=last_sql.sql if last_sql else None,
+            row_count=last_sql.row_count if last_sql else None,
+            duration_ms=round((perf_counter() - started) * 1000),
+            llm_calls=llm_calls,
+            tool_calls=tool_calls,
+            status=status,
+            guard_kind=guard_kind,
+        )
+        try:
+            chat_id = self._chat_log.add(entry)
+        except SQLAlchemyError:
+            # The user still gets the answer; only the record is missing.
+            logger.warning("chat_log status=error user_id=%d", self._user.user_id)
+            return None
+        logger.info(
+            "chat_log chat_id=%d user_id=%d status=%s duration_ms=%d",
+            chat_id,
+            entry.user_id,
+            status,
+            entry.duration_ms,
+        )
+        return chat_id
 
     def build_messages(self, history: Sequence[ChatMessage]) -> list[dict[str, Any]]:
         system = load_system_prompt(
             SYSTEM_PROMPT,
+            schema=load_schema_notes(),
             full_name=self._user.full_name,
             role=self._user.role,
             scope=describe_scope(self._user),
@@ -89,13 +180,37 @@ class ChatService:
     def stream(self, history: Sequence[ChatMessage]) -> Iterator[str]:
         """Yield SSE events for the reply. Closing this generator (the user
         pressed Stop) closes the model stream too, so the model stops writing."""
+        started = perf_counter()
         # Counts only: the messages themselves can hold customer data.
         logger.info(
             "chat_request user_id=%d messages=%d", self._user.user_id, len(history)
         )
+        guard = check_question(history[-1].content)
+        if guard is not None:
+            # The kind only: the question itself can hold customer data.
+            logger.info("chat_guard user_id=%d kind=%s", self._user.user_id, guard.kind)
+            yield sse("token", {"text": guard.reply})
+            chat_id = self._record(
+                history, started, [guard.reply], "guardrail", guard_kind=guard.kind
+            )
+            yield sse(
+                "done",
+                {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "duration_ms": 0,
+                    "llm_calls": 0,
+                    "tool_calls": 0,
+                    "chat_id": chat_id,
+                },
+            )
+            return
         messages = self.build_messages(history)
         totals = {"input_tokens": 0, "output_tokens": 0, "duration_ms": 0.0}
         tool_calls = 0
+        written: list[str] = []  # the model's reply so far
+        answer: list[str] = []  # everything the user was sent, for chat_log
+        last_sql: SqlResult | None = None  # the last query that ran
         for round_no in range(1, MAX_TOOL_ROUNDS + 1):
             last_round = round_no == MAX_TOOL_ROUNDS
             chunks = self._llm.stream_chat(
@@ -105,10 +220,21 @@ class ChatService:
             try:
                 for chunk in chunks:
                     if chunk.text:
+                        written.append(chunk.text)
+                        answer.append(chunk.text)
                         yield sse("token", {"text": chunk.text})
                     if chunk.done:
                         result = chunk.result
             except LLMError:
+                self._record(
+                    history,
+                    started,
+                    answer,
+                    "error",
+                    last_sql=last_sql,
+                    llm_calls=round_no,
+                    tool_calls=tool_calls,
+                )
                 yield sse(
                     "error",
                     {
@@ -155,6 +281,9 @@ class ChatService:
                         "ok": outcome.ok,
                     },
                 )
+                if outcome.sql_result is not None:
+                    last_sql = outcome.sql_result
+                    yield sse("sql_result", answer_data(outcome.sql_result))
                 messages.append(
                     {
                         "role": "tool",
@@ -165,9 +294,24 @@ class ChatService:
             if all(replies):
                 # dict.fromkeys: the same answer twice is written once.
                 text = "\n".join(dict.fromkeys(r for r in replies if r))
-                yield sse("token", {"text": f"\n{text}" if result.content else text})
+                text = f"\n{text}" if result.content else text
+                answer.append(text)
+                yield sse("token", {"text": text})
                 break
 
+        if claims_a_change("".join(written)):
+            logger.info("chat_guard user_id=%d kind=claimed_change", self._user.user_id)
+            answer.append(CHANGE_CORRECTION)
+            yield sse("token", {"text": CHANGE_CORRECTION})
+        chat_id = self._record(
+            history,
+            started,
+            answer,
+            "ok",
+            last_sql=last_sql,
+            llm_calls=round_no,
+            tool_calls=tool_calls,
+        )
         yield sse(
             "done",
             {
@@ -176,5 +320,6 @@ class ChatService:
                 "duration_ms": round(totals["duration_ms"]),
                 "llm_calls": round_no,
                 "tool_calls": tool_calls,
+                "chat_id": chat_id,
             },
         )
