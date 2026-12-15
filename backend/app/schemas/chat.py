@@ -41,3 +41,19 @@ class ChatRequest(BaseModel):
         if self.messages[-1].role != "user":
             raise ValueError("the last message must be from the user")
         return self
+
+
+Rating = Literal["up", "down"]
+
+
+class FeedbackRequest(BaseModel):
+    """Body for POST /chat/{chat_id}/feedback: the user's thumbs up or down."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rating: Rating
+
+
+class FeedbackOut(BaseModel):
+    chat_id: int
+    rating: Rating
