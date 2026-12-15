@@ -11,6 +11,10 @@ The Week 4 database tests use `db_conn` and are skipped if Postgres is not reach
 Week 7: every data endpoint needs a login, and users live in Postgres, so the
 tests need Postgres with the users seeded even in file mode. `client` is logged
 in as admin01 (no scope, sees everything); `anon_client` sends no token.
+
+Week 9: questions asked in tests are not written to the real chat_log table.
+Every test gets `chat_log`, a list in memory, instead; tests/test_chat_log.py
+asks for `real_chat_log` to use the table and deletes its rows afterwards.
 """
 
 import os
@@ -28,7 +32,9 @@ from sqlalchemy import Connection, Engine, text  # noqa: E402
 from sqlalchemy.exc import OperationalError, ProgrammingError  # noqa: E402
 
 from app.config import settings  # noqa: E402
+from app.dependencies import get_chat_log_repository  # noqa: E402
 from app.main import app  # noqa: E402
+from app.repositories.chat_log_repository import ChatLogEntry  # noqa: E402
 from app.security import create_access_token  # noqa: E402
 
 EXPECTED_SALES_ROWS = 5418
@@ -175,3 +181,33 @@ def db_conn(db_engine: Engine) -> Iterator[Connection]:
             yield conn
         finally:
             transaction.rollback()
+
+
+
+class MemoryChatLog:
+    """Stands in for ChatLogRepository: keeps the rows in a list."""
+
+    def __init__(self) -> None:
+        self.entries: list[ChatLogEntry] = []
+        self.feedback: dict[int, int] = {}
+
+    def add(self, entry: ChatLogEntry) -> int:
+        self.entries.append(entry)
+        return len(self.entries)  # chat_id 1, 2, ...
+
+    def set_feedback(self, chat_id: int, user_id: int, feedback: int) -> bool:
+        if not 1 <= chat_id <= len(self.entries):
+            return False
+        if self.entries[chat_id - 1].user_id != user_id:
+            return False
+        self.feedback[chat_id] = feedback
+        return True
+
+
+@pytest.fixture(autouse=True)
+def chat_log() -> Iterator[MemoryChatLog]:
+    """Every test: questions go to a list, never to the real chat_log table."""
+    memory = MemoryChatLog()
+    app.dependency_overrides[get_chat_log_repository] = lambda: memory
+    yield memory
+    app.dependency_overrides.pop(get_chat_log_repository, None)

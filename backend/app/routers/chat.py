@@ -1,16 +1,22 @@
 from collections.abc import AsyncIterator, Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, status
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.db.session import readonly_engine
-from app.dependencies import get_sales_service, require_permission
+from app.dependencies import (
+    get_chat_log_repository,
+    get_sales_service,
+    require_permission,
+)
+from app.errors import NotFoundError
 from app.llm.client import LLMClient, get_llm_client
+from app.repositories.chat_log_repository import ChatLogRepository
 from app.repositories.sales_repository import DataScope
 from app.repositories.user_repository import UserRecord
-from app.schemas.chat import ChatRequest
+from app.schemas.chat import ChatRequest, FeedbackOut, FeedbackRequest
 from app.schemas.errors import AUTH_ERROR_RESPONSES, ERROR_RESPONSES
 from app.services.chat_service import ChatService
 from app.services.chat_tools import ChatTools
@@ -28,6 +34,9 @@ ChatUser = Annotated[UserRecord, Depends(require_permission("use_ai_chat"))]
 LLMDep = Annotated[LLMClient, Depends(get_llm_client)]
 # The same scoped service as /sales: the chat tools see only the user's data.
 SalesDep = Annotated[SalesService, Depends(get_sales_service)]
+ChatLogDep = Annotated[ChatLogRepository, Depends(get_chat_log_repository)]
+
+RATINGS = {"up": 1, "down": -1}  # how chat_log.feedback stores them
 
 
 def make_tools(sales: SalesService, user: UserRecord) -> ChatTools:
@@ -82,23 +91,52 @@ def warm_up(
     responses={
         200: {
             "content": {"text/event-stream": {}},
-            "description": "SSE events: token (a piece of the reply) and tool "
-            "(a tool was used), then done (token counts and time) or error",
+            "description": "SSE events: token (a piece of the reply), tool "
+            "(a tool was used) and sql_result (a query ran), then done (token "
+            "counts, time and the chat_id to rate) or error",
         }
     },
 )
 async def chat(
-    body: ChatRequest, user: ChatUser, llm: LLMDep, sales: SalesDep
+    body: ChatRequest,
+    user: ChatUser,
+    llm: LLMDep,
+    sales: SalesDep,
+    chat_log: ChatLogDep,
 ) -> StreamingResponse:
     """Send the conversation so far; the reply streams back token by token.
 
-    The model may call get_total_sales, which sees only the user's own data.
+    The model may call run_sql, which sees only the user's own data. Each
+    answered question is recorded in chat_log; done carries its chat_id.
     """
     tools = make_tools(sales, user)
-    service = ChatService(llm, user, tools)
+    service = ChatService(llm, user, tools, chat_log)
     return StreamingResponse(
         events_in_thread(service.stream(body.messages)),
         media_type="text/event-stream",
         # Stop proxies and browsers from holding the stream back.
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post(
+    "/{chat_id}/feedback",
+    response_model=FeedbackOut,
+    summary="Rate an answer: thumbs up or down",
+    responses={404: ERROR_RESPONSES[404]},
+)
+def rate_answer(
+    chat_id: Annotated[int, Path(ge=1)],
+    body: FeedbackRequest,
+    user: ChatUser,
+    chat_log: ChatLogDep,
+) -> FeedbackOut:
+    """chat_id comes from the done event. Rating again changes the rating.
+
+    Only the user who asked can rate an answer: anyone else gets 404, the same
+    as for an answer that does not exist, so ids of other users' questions
+    cannot be found out.
+    """
+    if not chat_log.set_feedback(chat_id, user.user_id, RATINGS[body.rating]):
+        raise NotFoundError("CHAT_NOT_FOUND", f"You have no answer {chat_id}.")
+    return FeedbackOut(chat_id=chat_id, rating=body.rating)
