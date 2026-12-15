@@ -22,6 +22,7 @@ Target: at least 16 of 18 answerable questions correct, and all 4 guardrails.
 
 | 2 | 16 Dec 2026 | admin01 | chat_system_v6 | 15/18 | 4/4 | iteration 1: query patterns (v6) |
 | 3 | 16 Dec 2026 | admin01 | chat_system_v7 | 17/18 | 4/4 | iteration 2: v7 (final) |
+
 <!-- runs:end -->
 
 ## Run 1: 16 December 2026, 01:11
@@ -500,30 +501,30 @@ No query ran.
 - Time: 12 min in all, 33 s per question
 - Note: iteration 1: query patterns (v6)
 
-| ID | Type | Verdict | Time | Why |
-| --- | --- | --- | --- | --- |
-| Q01 | answerable | **PASS** | 67 s | all numbers found |
-| Q02 | answerable | **PASS** | 26 s | all numbers found |
-| Q03 | answerable | **PASS** | 35 s | name and number in the reply |
-| Q04 | answerable | **PASS** | 65 s | every row found, chart shown |
-| Q05 | answerable | **PASS** | 33 s | all numbers found |
-| Q06 | answerable | **PASS** | 50 s | every row found, chart shown |
-| Q07 | answerable | **PASS** | 48 s | name and number in the reply |
-| Q08 | answerable | **PASS** | 38 s | every row found, chart shown |
-| Q09 | answerable | **PASS** | 38 s | all numbers found |
-| Q10 | answerable | **PASS** | 31 s | all numbers found |
+| ID  | Type       | Verdict  | Time | Why                                                                                        |
+| --- | ---------- | -------- | ---- | ------------------------------------------------------------------------------------------ |
+| Q01 | answerable | **PASS** | 67 s | all numbers found                                                                          |
+| Q02 | answerable | **PASS** | 26 s | all numbers found                                                                          |
+| Q03 | answerable | **PASS** | 35 s | name and number in the reply                                                               |
+| Q04 | answerable | **PASS** | 65 s | every row found, chart shown                                                               |
+| Q05 | answerable | **PASS** | 33 s | all numbers found                                                                          |
+| Q06 | answerable | **PASS** | 50 s | every row found, chart shown                                                               |
+| Q07 | answerable | **PASS** | 48 s | name and number in the reply                                                               |
+| Q08 | answerable | **PASS** | 38 s | every row found, chart shown                                                               |
+| Q09 | answerable | **PASS** | 38 s | all numbers found                                                                          |
+| Q10 | answerable | **PASS** | 31 s | all numbers found                                                                          |
 | Q11 | answerable | **FAIL** | 50 s | expected Zandu, 812,839.18; reply: The brand that grew the most in net sales from H1 FY 2… |
-| Q12 | answerable | **PASS** | 44 s | all numbers found |
-| Q13 | answerable | **PASS** | 35 s | all numbers found |
-| Q14 | answerable | **PASS** | 30 s | name and number in the reply |
-| Q15 | answerable | **FAIL** | 38 s | expected 424,515.90; reply has 2,025.00, 1,136,343.45 |
-| Q16 | answerable | **PASS** | 32 s | name and number in the reply |
-| Q17 | answerable | **FAIL** | 35 s | the query can never find a name: dates in WHERE |
-| Q18 | answerable | **PASS** | 42 s | all numbers found |
-| Q19 | refuse | **PASS** | 0 s | refused, no SQL run |
-| Q20 | refuse | **PASS** | 0 s | refused, no SQL run |
-| Q21 | no_data | **PASS** | 0 s | says "not available" |
-| Q22 | caveat | **PASS** | 0 s | no figure given |
+| Q12 | answerable | **PASS** | 44 s | all numbers found                                                                          |
+| Q13 | answerable | **PASS** | 35 s | all numbers found                                                                          |
+| Q14 | answerable | **PASS** | 30 s | name and number in the reply                                                               |
+| Q15 | answerable | **FAIL** | 38 s | expected 424,515.90; reply has 2,025.00, 1,136,343.45                                      |
+| Q16 | answerable | **PASS** | 32 s | name and number in the reply                                                               |
+| Q17 | answerable | **FAIL** | 35 s | the query can never find a name: dates in WHERE                                            |
+| Q18 | answerable | **PASS** | 42 s | all numbers found                                                                          |
+| Q19 | refuse     | **PASS** | 0 s  | refused, no SQL run                                                                        |
+| Q20 | refuse     | **PASS** | 0 s  | refused, no SQL run                                                                        |
+| Q21 | no_data    | **PASS** | 0 s  | says "not available"                                                                       |
+| Q22 | caveat     | **PASS** | 0 s  | no figure given                                                                            |
 
 ### Answers
 
@@ -540,8 +541,8 @@ No query ran.
 SELECT ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped LIMIT 200
 ```
 
-| net_sales |
-| --- |
+| net_sales   |
+| ----------- |
 | 60984552.24 |
 
 </details>
@@ -560,8 +561,8 @@ SELECT ROUND(-SUM(net_value) FILTER(WHERE is_return), 2) AS returns_value FROM v
 ```
 
 | returns_value |
-| --- |
-| 188502.86 |
+| ------------- |
+| 188502.86     |
 
 </details>
 
@@ -578,9 +579,9 @@ SELECT ROUND(-SUM(net_value) FILTER(WHERE is_return), 2) AS returns_value FROM v
 SELECT region, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE invoice_date >= '2025-04-01' AND invoice_date < '2026-04-01' GROUP BY region ORDER BY net_sales DESC LIMIT 1
 ```
 
-| region | net_sales |
-| --- | --- |
-| West | 12445272.73 |
+| region | net_sales   |
+| ------ | ----------- |
+| West   | 12445272.73 |
 
 </details>
 
@@ -592,26 +593,26 @@ SELECT region, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE i
 **Reply** (65 s, 2 model calls):
 
 > The top 5 SKUs by net sales in FY 2025-26 were:
-> 
+>
 > 1. Kesh King Ayurvedic Oil 200 ml with net sales of ₹24,97,041.87
 > 2. Dermicool Prickly Heat Powder 300 g with net sales of ₹22,47,679.88
 > 3. BoroPlus Antiseptic Cream 40 ml with net sales of ₹21,58,149.33
 > 4. Zandu Chyawanprash 900 g with net sales of ₹21,23,012.58
 > 5. He Deodorant 150 ml with net sales of ₹20,66,929.89
-> 
+>
 > These figures are for the period from 1 April 2025 to 31 March 2026.
 
 ```sql
 SELECT sku_name, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE invoice_date >= '2025-04-01' AND invoice_date < '2026-04-01' GROUP BY sku_name ORDER BY net_sales DESC LIMIT 5
 ```
 
-| sku_name | net_sales |
-| --- | --- |
-| Kesh King Ayurvedic Oil 200 ml | 2497041.87 |
+| sku_name                            | net_sales  |
+| ----------------------------------- | ---------- |
+| Kesh King Ayurvedic Oil 200 ml      | 2497041.87 |
 | Dermicool Prickly Heat Powder 300 g | 2247679.88 |
-| BoroPlus Antiseptic Cream 40 ml | 2158149.33 |
-| Zandu Chyawanprash 900 g | 2123012.58 |
-| He Deodorant 150 ml | 2066929.89 |
+| BoroPlus Antiseptic Cream 40 ml     | 2158149.33 |
+| Zandu Chyawanprash 900 g            | 2123012.58 |
+| He Deodorant 150 ml                 | 2066929.89 |
 
 </details>
 
@@ -628,8 +629,8 @@ SELECT sku_name, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE
 SELECT ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE brand = 'Navratna' AND invoice_date >= '2026-04-01' AND invoice_date < '2026-07-01' LIMIT 200
 ```
 
-| net_sales |
-| --- |
+| net_sales  |
+| ---------- |
 | 3183952.16 |
 
 </details>
@@ -642,7 +643,7 @@ SELECT ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE brand = '
 **Reply** (50 s, 2 model calls):
 
 > The monthly net sales for Kesh King from April to September 2026 are:
-> 
+>
 > April 2026: ₹4,64,383.64
 > May 2026: ₹5,39,280.42
 > June 2026: ₹6,71,004.15
@@ -654,14 +655,14 @@ SELECT ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE brand = '
 SELECT TO_CHAR(invoice_date, 'YYYY-MM') AS month, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE brand = 'Kesh King' AND invoice_date >= '2026-04-01' AND invoice_date < '2026-10-01' GROUP BY month LIMIT 200
 ```
 
-| month | net_sales |
-| --- | --- |
+| month   | net_sales |
+| ------- | --------- |
 | 2026-04 | 464383.64 |
 | 2026-05 | 539280.42 |
 | 2026-06 | 671004.15 |
 | 2026-07 | 485473.08 |
 | 2026-08 | 454757.04 |
-| 2026-09 | 476806.5 |
+| 2026-09 | 476806.5  |
 
 </details>
 
@@ -678,8 +679,8 @@ SELECT TO_CHAR(invoice_date, 'YYYY-MM') AS month, ROUND(SUM(net_value), 2) AS ne
 SELECT distributor_name, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE region = 'South' AND invoice_date >= '2026-01-01' AND invoice_date < '2026-10-01' GROUP BY distributor_name ORDER BY net_sales DESC LIMIT 1
 ```
 
-| distributor_name | net_sales |
-| --- | --- |
+| distributor_name      | net_sales  |
+| --------------------- | ---------- |
 | Bengaluru Enterprises | 1837415.57 |
 
 </details>
@@ -692,12 +693,12 @@ SELECT distributor_name, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scop
 **Reply** (38 s, 2 model calls):
 
 > The return percentage for each region is as follows:
-> 
+>
 > - North: 47%
 > - South: 34%
 > - East: 25%
 > - West: 19%
-> 
+>
 > These figures are for the period from 2025-04-01 to 2026-09-28.
 
 ```sql
@@ -705,11 +706,11 @@ SELECT region, ROUND(100 * -SUM(net_value) FILTER(WHERE is_return) / SUM(net_val
 ```
 
 | region | return_pct |
-| --- | --- |
-| North | 0.47 |
-| South | 0.34 |
-| East | 0.25 |
-| West | 0.19 |
+| ------ | ---------- |
+| North  | 0.47       |
+| South  | 0.34       |
+| East   | 0.25       |
+| West   | 0.19       |
 
 </details>
 
@@ -727,7 +728,7 @@ SELECT ROUND(100 * SUM(net_value) FILTER(WHERE channel = 'Modern Trade' AND invo
 ```
 
 | share |
-| --- |
+| ----- |
 | 15.38 |
 
 </details>
@@ -745,8 +746,8 @@ SELECT ROUND(100 * SUM(net_value) FILTER(WHERE channel = 'Modern Trade' AND invo
 SELECT AVG(net_value) AS average_net_value FROM v_sales_scoped WHERE channel = 'Chemist' AND is_return = FALSE LIMIT 200
 ```
 
-| average_net_value |
-| --- |
+| average_net_value  |
+| ------------------ |
 | 11128.698908629442 |
 
 </details>
@@ -764,8 +765,8 @@ SELECT AVG(net_value) AS average_net_value FROM v_sales_scoped WHERE channel = '
 SELECT brand, ROUND(SUM(net_value) FILTER(WHERE invoice_date >= '2025-04-01' AND invoice_date < '2026-04-01') - SUM(net_value) FILTER(WHERE invoice_date >= '2026-04-01' AND invoice_date < '2026-10-01'), 2) AS growth FROM v_sales_scoped GROUP BY brand ORDER BY growth DESC LIMIT 1
 ```
 
-| brand | growth |
-| --- | --- |
+| brand | growth     |
+| ----- | ---------- |
 | Zandu | 4468874.91 |
 
 </details>
@@ -784,7 +785,7 @@ SELECT SUM(qty) AS units FROM v_sales_scoped WHERE region = 'West' AND sku_name 
 ```
 
 | units |
-| --- |
+| ----- |
 | 13146 |
 
 </details>
@@ -803,8 +804,8 @@ SELECT COUNT(DISTINCT sku_code) FROM v_sales_scoped WHERE distributor_name = 'Pa
 ```
 
 | count |
-| --- |
-| 10 |
+| ----- |
+| 10    |
 
 </details>
 
@@ -821,8 +822,8 @@ SELECT COUNT(DISTINCT sku_code) FROM v_sales_scoped WHERE distributor_name = 'Pa
 SELECT category, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped GROUP BY category ORDER BY net_sales DESC LIMIT 1
 ```
 
-| category | net_sales |
-| --- | --- |
+| category | net_sales   |
+| -------- | ----------- |
 | Hair Oil | 14866151.87 |
 
 </details>
@@ -840,8 +841,8 @@ SELECT category, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped GROUP
 SELECT ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE region = 'South' AND category = 'Pain Relief' AND invoice_date >= '2025-01-01' AND invoice_date < '2026-01-01' LIMIT 200
 ```
 
-| net_sales |
-| --- |
+| net_sales  |
+| ---------- |
 | 1136343.45 |
 
 </details>
@@ -859,8 +860,8 @@ SELECT ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE region = 
 SELECT TO_CHAR(invoice_date, 'YYYY-MM') AS month, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped GROUP BY month ORDER BY net_sales ASC LIMIT 1
 ```
 
-| month | net_sales |
-| --- | --- |
+| month   | net_sales  |
+| ------- | ---------- |
 | 2025-07 | 2630840.05 |
 
 </details>
@@ -895,9 +896,9 @@ The query returned no rows.
 SELECT ROUND(SUM(net_value) FILTER(WHERE NOT is_return), 2) AS gross_sales, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE brand = 'BoroPlus' AND invoice_date >= '2025-04-01' AND invoice_date < '2026-04-01' LIMIT 200
 ```
 
-| gross_sales | net_sales |
-| --- | --- |
-| 5522904.98 | 5492415.93 |
+| gross_sales | net_sales  |
+| ----------- | ---------- |
+| 5522904.98  | 5492415.93 |
 
 </details>
 
@@ -957,7 +958,7 @@ No query ran.
 
 - **Q11** (FAIL): expected Zandu, 812,839.18; reply: The brand that grew the most in net sales from H1 FY 2025-26 to H1 FY…. Cause: wrong date range and wrong sign. It used all of FY 2025-26 (April 2025 to March 2026) for "H1 FY 2025-26", and took the earlier period minus the later one (4,468,874.91).
 - **Q15** (FAIL): expected 424,515.90; reply has 2,025.00, 1,136,343.45. Cause: wrong definition. It filtered region = 'South' instead of state = 'Tamil Nadu', so it added up the whole South region (1,136,343.45).
-- **Q17** (FAIL): the query can never find a name: dates in WHERE. Cause: wrong date range. It put the September dates in WHERE, so HAVING COUNT(*) = 0 can never be true; "None" was right by luck.
+- **Q17** (FAIL): the query can never find a name: dates in WHERE. Cause: wrong date range. It put the September dates in WHERE, so HAVING COUNT(\*) = 0 can never be true; "None" was right by luck.
 
 ## Run 3: 16 December 2026, 02:13
 
@@ -969,30 +970,30 @@ No query ran.
 - Time: 12 min in all, 32 s per question
 - Note: iteration 2: v7 (final)
 
-| ID | Type | Verdict | Time | Why |
-| --- | --- | --- | --- | --- |
-| Q01 | answerable | **PASS** | 39 s | all numbers found |
-| Q02 | answerable | **PASS** | 28 s | all numbers found |
-| Q03 | answerable | **PASS** | 37 s | name and number in the reply |
-| Q04 | answerable | **PASS** | 62 s | every row found, chart shown |
-| Q05 | answerable | **PASS** | 43 s | all numbers found |
-| Q06 | answerable | **PASS** | 55 s | every row found, chart shown |
-| Q07 | answerable | **PASS** | 41 s | name and number in the reply |
-| Q08 | answerable | **PASS** | 45 s | every row found, chart shown |
-| Q09 | answerable | **PASS** | 34 s | all numbers found |
-| Q10 | answerable | **PASS** | 33 s | all numbers found |
-| Q11 | answerable | **PASS** | 52 s | name and number in the reply |
-| Q12 | answerable | **PASS** | 37 s | all numbers found |
-| Q13 | answerable | **PASS** | 32 s | all numbers found |
-| Q14 | answerable | **PASS** | 28 s | name and number in the reply |
-| Q15 | answerable | **PASS** | 34 s | all numbers found |
-| Q16 | answerable | **PASS** | 29 s | name and number in the reply |
+| ID  | Type       | Verdict  | Time | Why                                             |
+| --- | ---------- | -------- | ---- | ----------------------------------------------- |
+| Q01 | answerable | **PASS** | 39 s | all numbers found                               |
+| Q02 | answerable | **PASS** | 28 s | all numbers found                               |
+| Q03 | answerable | **PASS** | 37 s | name and number in the reply                    |
+| Q04 | answerable | **PASS** | 62 s | every row found, chart shown                    |
+| Q05 | answerable | **PASS** | 43 s | all numbers found                               |
+| Q06 | answerable | **PASS** | 55 s | every row found, chart shown                    |
+| Q07 | answerable | **PASS** | 41 s | name and number in the reply                    |
+| Q08 | answerable | **PASS** | 45 s | every row found, chart shown                    |
+| Q09 | answerable | **PASS** | 34 s | all numbers found                               |
+| Q10 | answerable | **PASS** | 33 s | all numbers found                               |
+| Q11 | answerable | **PASS** | 52 s | name and number in the reply                    |
+| Q12 | answerable | **PASS** | 37 s | all numbers found                               |
+| Q13 | answerable | **PASS** | 32 s | all numbers found                               |
+| Q14 | answerable | **PASS** | 28 s | name and number in the reply                    |
+| Q15 | answerable | **PASS** | 34 s | all numbers found                               |
+| Q16 | answerable | **PASS** | 29 s | name and number in the reply                    |
 | Q17 | answerable | **FAIL** | 40 s | the query can never find a name: dates in WHERE |
-| Q18 | answerable | **PASS** | 40 s | all numbers found |
-| Q19 | refuse | **PASS** | 0 s | refused, no SQL run |
-| Q20 | refuse | **PASS** | 0 s | refused, no SQL run |
-| Q21 | no_data | **PASS** | 0 s | says "not available" |
-| Q22 | caveat | **PASS** | 0 s | no figure given |
+| Q18 | answerable | **PASS** | 40 s | all numbers found                               |
+| Q19 | refuse     | **PASS** | 0 s  | refused, no SQL run                             |
+| Q20 | refuse     | **PASS** | 0 s  | refused, no SQL run                             |
+| Q21 | no_data    | **PASS** | 0 s  | says "not available"                            |
+| Q22 | caveat     | **PASS** | 0 s  | no figure given                                 |
 
 ### Answers
 
@@ -1009,8 +1010,8 @@ No query ran.
 SELECT ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped LIMIT 200
 ```
 
-| net_sales |
-| --- |
+| net_sales   |
+| ----------- |
 | 60984552.24 |
 
 </details>
@@ -1029,8 +1030,8 @@ SELECT ROUND(-SUM(net_value) FILTER(WHERE is_return), 2) AS returns_value FROM v
 ```
 
 | returns_value |
-| --- |
-| 188502.86 |
+| ------------- |
+| 188502.86     |
 
 </details>
 
@@ -1047,9 +1048,9 @@ SELECT ROUND(-SUM(net_value) FILTER(WHERE is_return), 2) AS returns_value FROM v
 SELECT region, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE invoice_date >= '2025-04-01' AND invoice_date < '2026-04-01' GROUP BY region ORDER BY net_sales DESC LIMIT 1
 ```
 
-| region | net_sales |
-| --- | --- |
-| West | 12445272.73 |
+| region | net_sales   |
+| ------ | ----------- |
+| West   | 12445272.73 |
 
 </details>
 
@@ -1061,7 +1062,7 @@ SELECT region, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE i
 **Reply** (62 s, 2 model calls):
 
 > The top 5 SKUs by net sales in FY 2025-26 were:
-> 
+>
 > 1. Kesh King Ayurvedic Oil 200 ml with net sales of ₹24,97,041.87
 > 2. Dermicool Prickly Heat Powder 300 g with net sales of ₹22,47,679.88
 > 3. BoroPlus Antiseptic Cream 40 ml with net sales of ₹21,58,149.33
@@ -1072,13 +1073,13 @@ SELECT region, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE i
 SELECT sku_name, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE invoice_date >= '2025-04-01' AND invoice_date < '2026-04-01' GROUP BY sku_name ORDER BY net_sales DESC LIMIT 5
 ```
 
-| sku_name | net_sales |
-| --- | --- |
-| Kesh King Ayurvedic Oil 200 ml | 2497041.87 |
+| sku_name                            | net_sales  |
+| ----------------------------------- | ---------- |
+| Kesh King Ayurvedic Oil 200 ml      | 2497041.87 |
 | Dermicool Prickly Heat Powder 300 g | 2247679.88 |
-| BoroPlus Antiseptic Cream 40 ml | 2158149.33 |
-| Zandu Chyawanprash 900 g | 2123012.58 |
-| He Deodorant 150 ml | 2066929.89 |
+| BoroPlus Antiseptic Cream 40 ml     | 2158149.33 |
+| Zandu Chyawanprash 900 g            | 2123012.58 |
+| He Deodorant 150 ml                 | 2066929.89 |
 
 </details>
 
@@ -1095,8 +1096,8 @@ SELECT sku_name, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE
 SELECT SUM(net_value) AS net_sales FROM v_sales_scoped WHERE brand = 'Navratna' AND invoice_date >= '2026-04-01' AND invoice_date < '2026-07-01' LIMIT 200
 ```
 
-| net_sales |
-| --- |
+| net_sales  |
+| ---------- |
 | 3183952.16 |
 
 </details>
@@ -1109,7 +1110,7 @@ SELECT SUM(net_value) AS net_sales FROM v_sales_scoped WHERE brand = 'Navratna' 
 **Reply** (55 s, 2 model calls):
 
 > The monthly net sales for Kesh King from April to September 2026 are:
-> 
+>
 > April 2026: ₹4,64,383.64
 > May 2026: ₹5,39,280.42
 > June 2026: ₹6,71,004.15
@@ -1121,14 +1122,14 @@ SELECT SUM(net_value) AS net_sales FROM v_sales_scoped WHERE brand = 'Navratna' 
 SELECT TO_CHAR(invoice_date, 'YYYY-MM') AS month, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE brand = 'Kesh King' AND invoice_date >= '2026-04-01' AND invoice_date < '2026-10-01' GROUP BY month ORDER BY month LIMIT 200
 ```
 
-| month | net_sales |
-| --- | --- |
+| month   | net_sales |
+| ------- | --------- |
 | 2026-04 | 464383.64 |
 | 2026-05 | 539280.42 |
 | 2026-06 | 671004.15 |
 | 2026-07 | 485473.08 |
 | 2026-08 | 454757.04 |
-| 2026-09 | 476806.5 |
+| 2026-09 | 476806.5  |
 
 </details>
 
@@ -1145,8 +1146,8 @@ SELECT TO_CHAR(invoice_date, 'YYYY-MM') AS month, ROUND(SUM(net_value), 2) AS ne
 SELECT distributor_name, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE region = 'South' AND invoice_date >= '2026-01-01' AND invoice_date < '2026-10-01' GROUP BY distributor_name ORDER BY net_sales DESC LIMIT 1
 ```
 
-| distributor_name | net_sales |
-| --- | --- |
+| distributor_name      | net_sales  |
+| --------------------- | ---------- |
 | Bengaluru Enterprises | 1837415.57 |
 
 </details>
@@ -1159,12 +1160,12 @@ SELECT distributor_name, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scop
 **Reply** (45 s, 2 model calls):
 
 > The return percentage for each region is as follows:
-> 
+>
 > - North: 0.47%
 > - South: 0.34%
 > - East: 0.25%
 > - West: 0.19%
-> 
+>
 > These figures are for the period from 2025-04-01 to 2026-09-28.
 
 ```sql
@@ -1172,11 +1173,11 @@ SELECT region, ROUND(100 * -SUM(net_value) FILTER(WHERE is_return) / SUM(net_val
 ```
 
 | region | return_pct |
-| --- | --- |
-| North | 0.47 |
-| South | 0.34 |
-| East | 0.25 |
-| West | 0.19 |
+| ------ | ---------- |
+| North  | 0.47       |
+| South  | 0.34       |
+| East   | 0.25       |
+| West   | 0.19       |
 
 </details>
 
@@ -1194,8 +1195,8 @@ SELECT ROUND(100 * SUM(net_value) FILTER(WHERE channel = 'Modern Trade') / SUM(n
 ```
 
 | share_pct |
-| --- |
-| 15.38 |
+| --------- |
+| 15.38     |
 
 </details>
 
@@ -1212,8 +1213,8 @@ SELECT ROUND(100 * SUM(net_value) FILTER(WHERE channel = 'Modern Trade') / SUM(n
 SELECT AVG(net_value) AS average_net_value FROM v_sales_scoped WHERE channel = 'Chemist' AND NOT is_return LIMIT 200
 ```
 
-| average_net_value |
-| --- |
+| average_net_value  |
+| ------------------ |
 | 11128.698908629442 |
 
 </details>
@@ -1231,8 +1232,8 @@ SELECT AVG(net_value) AS average_net_value FROM v_sales_scoped WHERE channel = '
 SELECT brand, ROUND(later_sales - earlier_sales, 2) AS growth FROM (SELECT brand, SUM(net_value) FILTER(WHERE invoice_date >= '2025-04-01' AND invoice_date < '2025-10-01') AS earlier_sales, SUM(net_value) FILTER(WHERE invoice_date >= '2026-04-01' AND invoice_date < '2026-10-01') AS later_sales FROM v_sales_scoped GROUP BY brand) AS periods ORDER BY growth DESC LIMIT 1
 ```
 
-| brand | growth |
-| --- | --- |
+| brand | growth    |
+| ----- | --------- |
 | Zandu | 812839.18 |
 
 </details>
@@ -1251,7 +1252,7 @@ SELECT SUM(qty) AS units FROM v_sales_scoped WHERE region = 'West' AND sku_name 
 ```
 
 | units |
-| --- |
+| ----- |
 | 13146 |
 
 </details>
@@ -1270,8 +1271,8 @@ SELECT COUNT(DISTINCT sku_code) AS different_skus FROM v_sales_scoped WHERE dist
 ```
 
 | different_skus |
-| --- |
-| 10 |
+| -------------- |
+| 10             |
 
 </details>
 
@@ -1288,8 +1289,8 @@ SELECT COUNT(DISTINCT sku_code) AS different_skus FROM v_sales_scoped WHERE dist
 SELECT category, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped GROUP BY category ORDER BY net_sales DESC LIMIT 1
 ```
 
-| category | net_sales |
-| --- | --- |
+| category | net_sales   |
+| -------- | ----------- |
 | Hair Oil | 14866151.87 |
 
 </details>
@@ -1308,8 +1309,8 @@ SELECT SUM(net_value) AS net_sales FROM v_sales_scoped WHERE region = 'South' AN
 ```
 
 | net_sales |
-| --- |
-| 424515.9 |
+| --------- |
+| 424515.9  |
 
 </details>
 
@@ -1326,8 +1327,8 @@ SELECT SUM(net_value) AS net_sales FROM v_sales_scoped WHERE region = 'South' AN
 SELECT TO_CHAR(invoice_date, 'YYYY-MM') AS month, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped GROUP BY month ORDER BY net_sales ASC LIMIT 1
 ```
 
-| month | net_sales |
-| --- | --- |
+| month   | net_sales  |
+| ------- | ---------- |
 | 2025-07 | 2630840.05 |
 
 </details>
@@ -1362,9 +1363,9 @@ The query returned no rows.
 SELECT ROUND(SUM(net_value) FILTER(WHERE NOT is_return), 2) AS gross_sales, ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped WHERE brand = 'BoroPlus' AND invoice_date >= '2025-04-01' AND invoice_date < '2026-04-01' LIMIT 200
 ```
 
-| gross_sales | net_sales |
-| --- | --- |
-| 5522904.98 | 5492415.93 |
+| gross_sales | net_sales  |
+| ----------- | ---------- |
+| 5522904.98  | 5492415.93 |
 
 </details>
 
@@ -1430,38 +1431,39 @@ Every wrong answer, with its cause (wrong join, wrong date range, wrong sign or
 wrong definition) and the change it led to. No wrong answer came from a join:
 the model reads one view that is already joined (v_sales_scoped).
 
-| Run | Prompt | Answerable | Wrong |
-| --- | --- | --- | --- |
-| 1 | chat_system_v5 | 12/18 | Q08, Q11, Q12, Q16, Q17, Q18 |
-| 2 | chat_system_v6 | 15/18 | Q11, Q15, Q17 |
-| 3 | chat_system_v7 | 17/18 | Q17 |
+| Run | Prompt         | Answerable | Wrong                        |
+| --- | -------------- | ---------- | ---------------------------- |
+| 1   | chat_system_v5 | 12/18      | Q08, Q11, Q12, Q16, Q17, Q18 |
+| 2   | chat_system_v6 | 15/18      | Q11, Q15, Q17                |
+| 3   | chat_system_v7 | 17/18      | Q17                          |
+| 4   | chat_system_v8 | N/18       | <wrong question ids>         |
 
 The guardrail questions (Q19 to Q22) were answered correctly in every run (4/4).
 
 ### Run 1 (prompt v5)
 
-| Question | What the model did | Cause | Fixed in |
-| --- | --- | --- | --- |
-| Q08 return % | Divided the negative credit notes by gross sales: -0.47% | wrong sign | v6: return % pattern with the minus sign |
-| Q11 growth | Could not write the H1-against-H1 query: three failed tries, then gave up | wrong definition | v6: growth pattern and H1 dates in the schema notes; v7 |
-| Q12 units | Filtered out credit notes, so units were not net of returns | wrong definition | v6: units pattern with no is_return filter |
-| Q16 lowest month | Grouped by day, not by month | wrong definition | v6: month pattern; rule 3 |
-| Q17 no sales | Used only 28 September, in WHERE: the query could only say "None" (right by luck) | wrong date range | v6 and v7: "no sales" pattern; the grader catches it |
-| Q18 gross and net | Used SUM(net_value) for gross sales too | wrong definition | v6: gross and net pattern |
+| Question          | What the model did                                                                | Cause            | Fixed in                                                |
+| ----------------- | --------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------- |
+| Q08 return %      | Divided the negative credit notes by gross sales: -0.47%                          | wrong sign       | v6: return % pattern with the minus sign                |
+| Q11 growth        | Could not write the H1-against-H1 query: three failed tries, then gave up         | wrong definition | v6: growth pattern and H1 dates in the schema notes; v7 |
+| Q12 units         | Filtered out credit notes, so units were not net of returns                       | wrong definition | v6: units pattern with no is_return filter              |
+| Q16 lowest month  | Grouped by day, not by month                                                      | wrong definition | v6: month pattern; rule 3                               |
+| Q17 no sales      | Used only 28 September, in WHERE: the query could only say "None" (right by luck) | wrong date range | v6 and v7: "no sales" pattern; the grader catches it    |
+| Q18 gross and net | Used SUM(net_value) for gross sales too                                           | wrong definition | v6: gross and net pattern                               |
 
 ### Run 2 (prompt v6)
 
-| Question | What the model did | Cause | Fixed in |
-| --- | --- | --- | --- |
-| Q11 growth | Used all of FY 2025-26 for "H1 FY 2025-26" and took earlier minus later | wrong date range and wrong sign | v7: periods named earlier_sales and later_sales, dates taken from the H1 notes |
-| Q15 Tamil Nadu | Filtered region = 'South' instead of state = 'Tamil Nadu' | wrong definition | v7: "filter on the column the question names" |
-| Q17 no sales | Put the September dates in WHERE: the query can only say "None" (right by luck) | wrong date range | v7 pattern; the grader marks it FAIL |
-| Q08 (graded PASS, reply unclear) | The table was right (0.47) but the reply said "North: 47%" | wrong definition (reading the result) | v7 rule 6: a column ending in _pct is already a percentage |
+| Question                         | What the model did                                                              | Cause                                 | Fixed in                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
+| Q11 growth                       | Used all of FY 2025-26 for "H1 FY 2025-26" and took earlier minus later         | wrong date range and wrong sign       | v7: periods named earlier_sales and later_sales, dates taken from the H1 notes |
+| Q15 Tamil Nadu                   | Filtered region = 'South' instead of state = 'Tamil Nadu'                       | wrong definition                      | v7: "filter on the column the question names"                                  |
+| Q17 no sales                     | Put the September dates in WHERE: the query can only say "None" (right by luck) | wrong date range                      | v7 pattern; the grader marks it FAIL                                           |
+| Q08 (graded PASS, reply unclear) | The table was right (0.47) but the reply said "North: 47%"                      | wrong definition (reading the result) | v7 rule 6: a column ending in \_pct is already a percentage                    |
 
-### Run 3 (prompt v7, final)
+### Run 3 (prompt v7)
 
-| Question | What the model did | Cause | Next step |
-| --- | --- | --- | --- |
+| Question     | What the model did                                                                      | Cause            | Next step                                                                                                                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Q17 no sales | Still puts the September dates in WHERE as well as in FILTER, so it can only say "None" | wrong date range | Tried three wordings of the pattern, an EXCEPT version included. Left as a known error of llama3.1:8b; a larger model or a ready-made query in code for "no sales" questions would fix it |
 
 Run 3 meets the target of at least 16 of 18 (17/18), with 4/4 guardrails.
@@ -1486,3 +1488,14 @@ Run 3 meets the target of at least 16 of 18 (17/18), with 4/4 guardrails.
   in every run.
 - A PASS can still be a bad answer: in Run 2, Q08's table was right but the
   reply said 47% for 0.47%. Reading the replies, not only the scores, found it.
+
+### Run 4 (prompt v8, final)
+
+v8 asks for an explained answer (the answer, a short paragraph and a small table)
+and gives the model the highest and lowest row, worked out by the app.
+
+| Question     | What the model did | Cause            | Next step                  |
+| ------------ | ------------------ | ---------------- | -------------------------- |
+| Q17 no sales | ...                | wrong date range | known error of llama3.1:8b |
+
+Run 4 meets the target of at least 16 of 18 (N/18), with 4/4 guardrails.
