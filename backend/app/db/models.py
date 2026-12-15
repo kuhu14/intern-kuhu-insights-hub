@@ -12,8 +12,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
+    Index,
     Numeric,
+    SmallInteger,
     String,
+    Text,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -149,3 +153,35 @@ class User(Base):
     )
 
     permissions: Mapped[RolePermission] = relationship(back_populates="users")
+
+class ChatLog(Base):
+    """One question asked in the chat and how it was answered (migration 0008).
+
+    feedback is the user's rating: 1 thumbs up, -1 thumbs down, NULL not rated.
+    """
+
+    __tablename__ = "chat_log"
+    __table_args__ = (
+        CheckConstraint("status IN ('ok', 'guardrail', 'error')", name="status_valid"),
+        CheckConstraint("feedback IN (-1, 1)", name="feedback_valid"),
+        CheckConstraint("duration_ms >= 0", name="duration_not_negative"),
+        Index("ix_chat_log_user_id_asked_at", "user_id", "asked_at"),
+    )
+
+    chat_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"))
+    asked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    # The last query that ran for this answer; NULL if none ran.
+    sql_text: Mapped[str | None] = mapped_column(Text)
+    row_count: Mapped[int | None]
+    duration_ms: Mapped[int]  # from the question to the end of the answer
+    llm_calls: Mapped[int]
+    tool_calls: Mapped[int]
+    status: Mapped[str] = mapped_column(String(10))
+    guard_kind: Mapped[str | None] = mapped_column(String(30))
+    feedback: Mapped[int | None] = mapped_column(SmallInteger)
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
