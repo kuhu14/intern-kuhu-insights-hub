@@ -21,6 +21,7 @@ SCHEMA_NOTES = Path(__file__).resolve().parents[3] / "docs" / "schema_for_llm.md
 SCHEMA_START = "<!-- llm:start -->"
 SCHEMA_END = "<!-- llm:end -->"
 
+
 @lru_cache
 def _system_text(name: str) -> str:
     path = PROMPTS_DIR / f"{name}.md"
@@ -29,6 +30,7 @@ def _system_text(name: str) -> str:
         raise ValueError(f"{path.name} needs exactly one {SYSTEM_MARK}")
     return text.split(SYSTEM_MARK)[1].strip()
 
+
 @lru_cache
 def load_schema_notes(path: Path = SCHEMA_NOTES) -> str:
     """Part 1 of the schema notes: the text between the llm markers."""
@@ -36,6 +38,7 @@ def load_schema_notes(path: Path = SCHEMA_NOTES) -> str:
     if text.count(SCHEMA_START) != 1 or text.count(SCHEMA_END) != 1:
         raise ValueError(f"{path.name} needs one {SCHEMA_START} and one {SCHEMA_END}")
     return text.split(SCHEMA_START)[1].split(SCHEMA_END)[0].strip()
+
 
 def load_system_prompt(name: str, **values: str) -> str:
     """The system prompt from prompts/<name>.md with every {{key}} filled in."""
