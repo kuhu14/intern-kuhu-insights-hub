@@ -19,6 +19,7 @@ customer data.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from dataclasses import dataclass
@@ -38,6 +39,10 @@ logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3  # the first try plus 2 self-corrections
 ROWS_FOR_MODEL = 30  # the model's context is small; the user sees every row
+# The rows sent to the model, as JSON text, stay under this size. Ollama's
+# context holds 4096 tokens: a wide result (SELECT *) would push the system
+# prompt, and its rules, out of it. 2000 characters is about 600 tokens.
+CHARS_FOR_MODEL = 2000
 GIVE_UP_REPLY = (
     "Sorry, I could not get that from the sales data. "
     "Please try asking in a different way."
@@ -269,9 +274,14 @@ class SqlTool:
 
     @staticmethod
     def _for_model(result: SqlResult) -> dict[str, Any]:
-        shown = [
-            [text_for_model(v) for v in row] for row in result.rows[:ROWS_FOR_MODEL]
-        ]
+        shown: list[list[Any]] = []
+        size = 0
+        for row in result.rows[:ROWS_FOR_MODEL]:
+            cells = [text_for_model(v) for v in row]
+            size += len(json.dumps(cells, ensure_ascii=False)) + 1  # and a comma
+            if shown and size > CHARS_FOR_MODEL:
+                break  # always at least one row
+            shown.append(cells)
         for_model: dict[str, Any] = {
             "columns": result.columns,
             "rows": shown,

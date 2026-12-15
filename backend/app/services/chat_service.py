@@ -30,6 +30,12 @@ the error, so it can correct it: the first try and 2 corrections, then one
 call to answer, is MAX_TOOL_ROUNDS = 4. SqlTool gives up with an apology after
 the third failed try.
 
+Guardrails (Week 9): before any model call, the newest question is checked by
+guardrails.check_question. A request to change data, for credentials, for a
+forecast or for data that does not exist gets a fixed reply: no model call and
+no SQL, so done reports llm_calls 0. A reply that claims it changed data
+gets a correction added: nothing can be changed.
+
 warm_up() loads the model and lets Ollama read the system prompt and the tools
 before the first question; Ollama then reuses that work.
 """
@@ -46,11 +52,16 @@ from app.llm.prompt_files import load_schema_notes, load_system_prompt
 from app.repositories.user_repository import UserRecord
 from app.schemas.chat import ChatMessage
 from app.services.chat_tools import CHAT_TOOLS, ChatTools
+from app.services.guardrails import (
+    CHANGE_CORRECTION,
+    check_question,
+    claims_a_change,
+)
 from app.services.sql_tool import answer_data
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v4"
+SYSTEM_PROMPT = "chat_system_v5"
 MAX_TOOL_ROUNDS = 4  # run_sql: first try + 2 self-corrections + the answer
 
 
@@ -106,9 +117,26 @@ class ChatService:
         logger.info(
             "chat_request user_id=%d messages=%d", self._user.user_id, len(history)
         )
+        guard = check_question(history[-1].content)
+        if guard is not None:
+            # The kind only: the question itself can hold customer data.
+            logger.info("chat_guard user_id=%d kind=%s", self._user.user_id, guard.kind)
+            yield sse("token", {"text": guard.reply})
+            yield sse(
+                "done",
+                {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "duration_ms": 0,
+                    "llm_calls": 0,
+                    "tool_calls": 0,
+                },
+            )
+            return
         messages = self.build_messages(history)
         totals = {"input_tokens": 0, "output_tokens": 0, "duration_ms": 0.0}
         tool_calls = 0
+        written: list[str] = []  # the reply so far
         for round_no in range(1, MAX_TOOL_ROUNDS + 1):
             last_round = round_no == MAX_TOOL_ROUNDS
             chunks = self._llm.stream_chat(
@@ -118,6 +146,7 @@ class ChatService:
             try:
                 for chunk in chunks:
                     if chunk.text:
+                        written.append(chunk.text)
                         yield sse("token", {"text": chunk.text})
                     if chunk.done:
                         result = chunk.result
@@ -183,6 +212,9 @@ class ChatService:
                 yield sse("token", {"text": f"\n{text}" if result.content else text})
                 break
 
+        if claims_a_change("".join(written)):
+            logger.info("chat_guard user_id=%d kind=claimed_change", self._user.user_id)
+            yield sse("token", {"text": CHANGE_CORRECTION})
         yield sse(
             "done",
             {
