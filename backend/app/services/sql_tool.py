@@ -138,6 +138,27 @@ def text_for_model(value: Any) -> Any:
     return value
 
 
+def highest_and_lowest(result: SqlResult) -> dict[str, str] | None:
+    """For a name (or month) and a number: which row is highest and lowest.
+
+    Worked out here, not by the model: asked to explain six monthly figures,
+    llama3.1:8b named the wrong month as the lowest. Only for 3 or more rows of
+    exactly two columns, a label and a number; None otherwise.
+    """
+    if len(result.columns) != 2 or result.row_count < 3:
+        return None
+    if not all(
+        _is_number(value) and not _is_number(label) for label, value in result.rows
+    ):
+        return None
+    top = max(result.rows, key=lambda row: row[1])
+    bottom = min(result.rows, key=lambda row: row[1])
+    return {
+        "highest": f"{top[0]}: {text_for_model(top[1])}",
+        "lowest": f"{bottom[0]}: {text_for_model(bottom[1])}",
+    }
+
+
 def chart_for(result: SqlResult) -> dict[str, str] | None:
     """How to chart a result, or None if a chart would not help.
 
@@ -287,6 +308,9 @@ class SqlTool:
             "rows": shown,
             "row_count": result.row_count,
         }
+        extremes = highest_and_lowest(result)
+        if extremes:  # from every row, also the ones the model is not shown
+            for_model.update(extremes)
         if result.row_count == 0:
             for_model["note"] = "No rows match. Say so plainly; it is not an error."
         elif len(shown) < result.row_count:

@@ -12,6 +12,7 @@ import {
 } from "@/lib/chat";
 import { chatSuggestions } from "@/lib/chatSuggestions";
 import { AnswerFeedback } from "@/components/AnswerFeedback";
+import { ReplyText } from "@/components/ReplyText";
 import { SqlAnswer } from "@/components/SqlAnswer";
 
 const MAX_LENGTH = 4000; // the API refuses longer messages
@@ -236,11 +237,8 @@ export function ChatView() {
                 {turn.results?.map((result, resultIndex) => (
                   <SqlAnswer key={resultIndex} data={result} />
                 ))}
-                {turn.content ? (
-                  <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
-                    {turn.content}
-                  </p>
-                ) : null}
+                {/* The answer, its explanation and any table of key figures. */}
+                {turn.content ? <ReplyText text={turn.content} /> : null}
                 {turn.status === "done" && turn.chatId ? (
                   <AnswerFeedback chatId={turn.chatId} />
                 ) : null}

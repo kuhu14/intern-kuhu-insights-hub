@@ -34,9 +34,14 @@ Message = Mapping[str, Any]
 # Temperature 0: the same question gets the same answer every run. For chat
 # that matters since Week 9: the model writes SQL, and at 0.2 it sometimes
 # dropped the GROUP BY from a query it had written right before.
+# num_ctx: how many tokens the model can hold at once (Ollama's default is
+# 4096). The chat sends a 3,000-token prompt, the query's rows and, since
+# prompt v8, a longer explained answer; 6144 keeps all of it in view. It costs
+# about 0.25 GB more memory than 4096.
+CHAT_CONTEXT_TOKENS = 6144
 DEFAULT_OPTIONS: dict[Purpose, dict[str, Any]] = {
     "label": {"temperature": 0},
-    "chat": {"temperature": 0},
+    "chat": {"temperature": 0, "num_ctx": CHAT_CONTEXT_TOKENS},
 }
 
 

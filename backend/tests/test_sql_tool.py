@@ -42,8 +42,10 @@ def run_sql_call(sql: str) -> list[ToolCall]:
 def test_q03_as_admin_is_west(readonly_db_engine):
     result = run_sql(Q03, DataScope(), readonly_db_engine)
     assert result.columns == ["region", "net"]
-    assert result.rows == [["West", 12445272.73]]
-    assert result.sql == Q03
+    # Task 10: LIMIT 1 over groups returns every region, the answer first.
+    assert result.rows[0] == ["West", 12445272.73]
+    assert [row[0] for row in result.rows] == ["West", "South", "North", "East"]
+    assert result.sql == Q03.replace("LIMIT 1", "LIMIT 200")
 
 
 def test_rm_north_only_gets_north(readonly_db_engine):
@@ -155,7 +157,8 @@ def test_chat_model_corrects_its_query_and_answers(
 
     first, second = tool_results(fake_llm.calls[-1])
     assert "regionn" in first["error"] and first["tries_left"] == 2
-    assert second["rows"] == [["West", "1,24,45,272.73"]]  # as text, to copy
+    assert second["rows"][0] == ["West", "1,24,45,272.73"]  # as text, to copy
+    assert second["highest"] == "West: 1,24,45,272.73"  # worked out by the app
     assert [data["ok"] for name, data in events if name == "tool"] == [False, True]
     assert reply_text(events) == "West leads."
     assert events[-1][1]["llm_calls"] == 3

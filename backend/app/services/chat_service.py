@@ -79,7 +79,7 @@ from app.services.sql_tool import SqlResult, answer_data
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v7"
+SYSTEM_PROMPT = "chat_system_v8"
 MAX_TOOL_ROUNDS = 4  # run_sql: first try + 2 self-corrections + the answer
 
 

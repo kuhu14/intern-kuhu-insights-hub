@@ -127,9 +127,26 @@ export function SqlAnswer({ data }: { data: SqlAnswerData }) {
   );
 }
 
+// A month (2026-04) or a year (2025): text that sorts in date order.
+const DATE_LABEL = /^\d{4}(-\d{2})?$/;
+
+/**
+ * The rows of a two-column result in the order the chart draws them. A line
+ * over months or years always runs in date order, even when the query sorted
+ * by value (e.g. "which month was lowest", lowest first).
+ */
+export function chartRows(data: SqlAnswerData): SqlAnswerData["rows"] {
+  const byDate =
+    data.chart?.kind === "line" &&
+    data.rows.every((row) => DATE_LABEL.test(String(row[0])));
+  return byDate
+    ? [...data.rows].sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+    : data.rows;
+}
+
 function AnswerChart({ data }: { data: SqlAnswerData }) {
   const chart = data.chart!;
-  const points: Point[] = data.rows.map((row) => ({
+  const points: Point[] = chartRows(data).map((row) => ({
     label: formatCell(row[0]),
     value: Number(row[1]),
   }));

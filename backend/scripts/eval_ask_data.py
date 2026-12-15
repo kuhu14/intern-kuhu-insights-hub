@@ -5,7 +5,7 @@ the answers. Each run is added to docs/week09-eval-report.md.
     python scripts/eval_ask_data.py --note "prompt v5"  # a note for the report
     python scripts/eval_ask_data.py --only Q03,Q06      # a few (a partial run)
     python scripts/eval_ask_data.py --user rm_north     # scope check
-        python scripts/eval_ask_data.py --prompt chat_system_v5  # an older prompt
+    python scripts/eval_ask_data.py --prompt chat_system_v5  # an older prompt
 
 Questions and expected answers: datasets/week09/week09_question_set.xlsx. The
 expected answers are for admin01, who sees everything. For any other user the

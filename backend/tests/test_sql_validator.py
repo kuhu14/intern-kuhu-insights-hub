@@ -143,3 +143,36 @@ def test_round_without_digits_keeps_the_paise():
     assert "ROUND(SUM(net_value), 2) AS a" in checked.sql
     assert "ROUND(SUM(net_value), 0) AS b" in checked.sql  # an explicit 0 is kept
     assert "ROUND(SUM(qty), 1) AS c" in checked.sql
+
+
+@pytest.mark.parametrize(
+    ("sql", "expected_end"),
+    [
+        # Task 10: "which region had the highest" keeps every region, top first.
+        (
+            "SELECT region, SUM(net_value) AS net_sales FROM v_sales_scoped "
+            "GROUP BY region ORDER BY net_sales DESC LIMIT 1",
+            "ORDER BY net_sales DESC LIMIT 200",
+        ),
+        # The growth pattern groups inside a subquery.
+        (
+            "SELECT brand, growth FROM (SELECT brand, SUM(net_value) AS growth "
+            "FROM v_sales_scoped GROUP BY brand) AS periods "
+            "ORDER BY growth DESC LIMIT 1",
+            "ORDER BY growth DESC LIMIT 200",
+        ),
+        # A top 3 is what was asked for: kept.
+        (
+            "SELECT brand, SUM(net_value) AS s FROM v_sales_scoped "
+            "GROUP BY brand ORDER BY s DESC LIMIT 3",
+            "ORDER BY s DESC LIMIT 3",
+        ),
+        # No groups: one row is one row (the latest invoice date).
+        (
+            "SELECT invoice_date FROM v_sales_scoped ORDER BY invoice_date DESC LIMIT 1",
+            "ORDER BY invoice_date DESC LIMIT 1",
+        ),
+    ],
+)
+def test_limit_1_over_groups_returns_every_group(sql, expected_end):
+    assert validate_sql(sql).sql.endswith(expected_end)

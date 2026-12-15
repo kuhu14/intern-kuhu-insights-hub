@@ -1,7 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { SqlAnswerData } from "@/lib/chat";
-import { columnTitle, formatAxis, formatCell, SqlAnswer } from "./SqlAnswer";
+import {
+  chartRows,
+  columnTitle,
+  formatAxis,
+  formatCell,
+  SqlAnswer,
+} from "./SqlAnswer";
 
 function answer(change: Partial<SqlAnswerData> = {}): SqlAnswerData {
   return {
@@ -86,5 +92,30 @@ describe("formatting", () => {
     expect(formatAxis(50000)).toBe("50,000");
     expect(formatAxis(12.5)).toBe("12.5");
     expect(formatAxis(-200000)).toBe("-2 L");
+  });
+});
+
+describe("chartRows", () => {
+  const lowestFirst = answer({
+    columns: ["month", "net_sales"],
+    rows: [
+      ["2025-07", 2630840.05],
+      ["2026-09", 2700000.0],
+      ["2025-04", 3100000.0],
+    ],
+    chart: { kind: "line", x: "month", y: "net_sales" },
+  });
+
+  it("draws a line over months in date order, whatever the query's order", () => {
+    expect(chartRows(lowestFirst).map((row) => row[0])).toEqual([
+      "2025-04",
+      "2025-07",
+      "2026-09",
+    ]);
+    expect(lowestFirst.rows[0][0]).toBe("2025-07"); // the table keeps it
+  });
+
+  it("keeps bars in the query's order (largest first)", () => {
+    expect(chartRows(answer()).map((row) => row[0])).toEqual(["West", "North"]);
   });
 });

@@ -12,7 +12,13 @@ import pytest
 from app.llm.client import ToolCall, get_llm_client
 from app.llm.prompt_files import load_schema_notes
 from app.main import app
-from app.services.sql_tool import SqlResult, chart_for, text_for_model
+from app.services.sql_tool import (
+    SqlResult,
+    SqlTool,
+    chart_for,
+    highest_and_lowest,
+    text_for_model,
+)
 from tests.test_chat import FakeLLM, chat_as, names, tool_results
 
 Q06 = (
@@ -158,3 +164,42 @@ def test_an_empty_result_is_shown_as_an_empty_table(
     events = chat_as(client, auth_headers, "admin01")
     [data] = [data for name, data in events if name == "sql_result"]
     assert data["row_count"] == 0 and data["chart"] is None
+
+
+# ---------- highest and lowest, worked out by the app ----------
+
+KESH_KING_MONTHS = [
+    ["2026-04", 464383.64],
+    ["2026-05", 539280.42],
+    ["2026-06", 671004.15],
+    ["2026-07", 485473.08],
+    ["2026-08", 454757.04],
+    ["2026-09", 476806.5],
+]
+
+
+def test_the_app_names_the_highest_and_lowest_row():
+    # llama3.1:8b, asked to explain these six months, called July the lowest.
+    assert highest_and_lowest(result(["month", "net_sales"], KESH_KING_MONTHS)) == {
+        "highest": "2026-06: 6,71,004.15",
+        "lowest": "2026-08: 4,54,757.04",
+    }
+
+
+@pytest.mark.parametrize(
+    ("columns", "rows"),
+    [
+        (["region", "net_sales"], [["West", 3.0], ["North", 2.0]]),  # 2 rows
+        (["net_sales"], [[1.0], [2.0], [3.0]]),  # one column
+        (["region", "brand", "net_sales"], [["W", "Z", 1.0]] * 3),  # three
+        (["fy", "units"], [[2024, 1], [2025, 2], [2026, 3]]),  # number labels
+    ],
+)
+def test_no_highest_and_lowest_where_it_would_not_help(columns, rows):
+    assert highest_and_lowest(result(columns, rows)) is None
+
+
+def test_the_model_gets_the_highest_and_lowest_with_the_rows():
+    for_model = SqlTool._for_model(result(["month", "net_sales"], KESH_KING_MONTHS))
+    assert for_model["lowest"] == "2026-08: 4,54,757.04"
+    assert for_model["highest"] == "2026-06: 6,71,004.15"

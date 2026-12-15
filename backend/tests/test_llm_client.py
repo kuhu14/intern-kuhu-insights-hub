@@ -13,7 +13,7 @@ import pytest
 from ollama import ChatResponse, Message
 
 from app.config import settings
-from app.llm.client import LLMClient, LLMError, ToolCall
+from app.llm.client import CHAT_CONTEXT_TOKENS, LLMClient, LLMError, ToolCall
 
 SECRET_PROMPT = "Customer Ramesh Traders owes 4,20,000"
 
@@ -95,6 +95,19 @@ def test_labelling_uses_the_label_model_temperature_0_and_the_schema():
     assert sent["model"] == settings.llm_model_label
     assert sent["options"]["temperature"] == 0
     assert sent["format"] == schema
+
+
+def test_chat_has_room_for_the_prompt_rows_and_an_explained_answer():
+    """Week 9: the chat context is larger than Ollama's 4096; labelling keeps it."""
+    fake = FakeOllama(reply("{}"), [reply("", done=True)], reply("{}"))
+    client = make_client(fake)
+    client.chat(QUESTION, purpose="chat")
+    list(client.stream_chat(QUESTION))
+    client.chat(QUESTION, purpose="label")
+
+    chat, stream, label = (call["options"] for call in fake.calls)
+    assert chat["num_ctx"] == stream["num_ctx"] == CHAT_CONTEXT_TOKENS == 6144
+    assert "num_ctx" not in label
 
 
 @pytest.mark.parametrize(

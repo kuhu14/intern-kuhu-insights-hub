@@ -18,6 +18,12 @@ One more change is made (Week 9, Task 8): ROUND(x) with no digits becomes
 ROUND(x, 2). Money has paise, and the model sometimes left out the 2, which
 turned 464383.64 into 464384. An explicit ROUND(x, 0) is kept.
 
+And one more (Week 9, Task 10): a grouped, sorted query that ends in LIMIT 1
+("which region had the highest sales") gets every group back, largest or
+smallest still first. The answer is the same first row, and the explanation
+and the table can compare it with the others. An explicit top 3 or top 5 is
+kept, and a query without GROUP BY keeps its LIMIT 1.
+
 The SQL that runs is the one sqlglot writes back from the checked tree, never
 the model's own text, so what runs is exactly what was checked.
 
@@ -216,6 +222,19 @@ def _apply_limit(tree: exp.Query) -> tuple[exp.Query, bool]:
     return tree.limit(MAX_ROWS, copy=False), True
 
 
+def _keep_every_group(tree: exp.Query) -> exp.Query:
+    """ORDER BY ... LIMIT 1 over groups -> every group, in the same order."""
+    limit = tree.args.get("limit")
+    one_row = (
+        limit is not None
+        and isinstance(limit.expression, exp.Literal)
+        and limit.expression.name == "1"
+    )
+    if one_row and tree.args.get("order") and tree.find(exp.Group):
+        tree.set("limit", None)
+    return tree
+
+
 def _round_to_paise(tree: exp.Query) -> exp.Query:
     """ROUND(x) -> ROUND(x, 2): two decimals, like every amount in the app."""
     for node in tree.find_all(exp.Round):
@@ -232,5 +251,6 @@ def validate_sql(sql: str) -> ValidatedSql:
     _check_functions(tree)
     _check_reads_the_view(tree)
     tree = _round_to_paise(tree)
+    tree = _keep_every_group(tree)
     tree, limit_added = _apply_limit(tree)
     return ValidatedSql(sql=tree.sql(dialect="postgres"), limit_added=limit_added)
