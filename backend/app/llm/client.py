@@ -31,11 +31,12 @@ logger = logging.getLogger(__name__)
 Purpose = Literal["label", "chat"]
 Message = Mapping[str, Any]
 
-# Labelling should give the same answer every run, so temperature 0.
-# Chat may be a little less rigid.
+# Temperature 0: the same question gets the same answer every run. For chat
+# that matters since Week 9: the model writes SQL, and at 0.2 it sometimes
+# dropped the GROUP BY from a query it had written right before.
 DEFAULT_OPTIONS: dict[Purpose, dict[str, Any]] = {
     "label": {"temperature": 0},
-    "chat": {"temperature": 0.2},
+    "chat": {"temperature": 0},
 }
 
 

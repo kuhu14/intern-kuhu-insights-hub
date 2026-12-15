@@ -91,4 +91,5 @@ class Settings(BaseSettings):
             username=self.readonly_app_user, password=self.readonly_app_password
         )
 
+
 settings = Settings()

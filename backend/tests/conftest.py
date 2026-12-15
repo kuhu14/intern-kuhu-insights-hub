@@ -140,6 +140,7 @@ def db_engine() -> Engine:
         pytest.skip(f"Postgres is not reachable.\n{SETUP_HINT}")
     return engine
 
+
 @pytest.fixture(scope="session")
 def readonly_db_engine() -> Engine:
     """The engine the Week 9 SQL tool uses, logged in as readonly_app."""
@@ -160,6 +161,7 @@ def readonly_db_engine() -> Engine:
             f"and 'python scripts/set_readonly_password.py'.\n{error}"
         )
     return readonly_engine
+
 
 @pytest.fixture
 def db_conn(db_engine: Engine) -> Iterator[Connection]:
