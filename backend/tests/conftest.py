@@ -183,7 +183,6 @@ def db_conn(db_engine: Engine) -> Iterator[Connection]:
             transaction.rollback()
 
 
-
 class MemoryChatLog:
     """Stands in for ChatLogRepository: keeps the rows in a list."""
 

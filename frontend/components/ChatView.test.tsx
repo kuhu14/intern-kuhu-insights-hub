@@ -281,6 +281,43 @@ describe("ChatView", () => {
     expect(warmUpMock).not.toHaveBeenCalled();
   });
 
+  it("offers thumbs up and down once the answer is done", async () => {
+    renderChat();
+    await ask("What are the total sales in the West?");
+    stream.push(sse("token", { text: "West: ₹18,726,486.86" }));
+    await screen.findByText("West: ₹18,726,486.86");
+    // Not while the answer is still coming.
+    expect(screen.queryByRole("button", { name: "Good answer" })).toBeNull();
+
+    stream.push(sse("done", { input_tokens: 1, output_tokens: 2, chat_id: 7 }));
+    stream.end();
+    const good = await screen.findByRole("button", { name: "Good answer" });
+
+    fetchMock.mockImplementationOnce(async () =>
+      Response.json({ chat_id: 7, rating: "up" }),
+    );
+    await userEvent.click(good);
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe("/api/backend/chat/7/feedback");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ rating: "up" });
+    expect(await screen.findByText("Thanks for the feedback.")).toBeVisible();
+    expect(good).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers no rating when the answer was not recorded", async () => {
+    renderChat();
+    await ask("Hi");
+    stream.push(
+      sse("token", { text: "Hello." }) + sse("done", { chat_id: null }),
+    );
+    stream.end();
+    expect(await screen.findByRole("button", { name: "Send" })).toBeVisible();
+    expect(
+      screen.queryByRole("group", { name: "Rate this answer" }),
+    ).toBeNull();
+  });
+
   it("does not send an empty or too-long message", async () => {
     renderChat();
     const send = screen.getByRole("button", { name: "Send" });

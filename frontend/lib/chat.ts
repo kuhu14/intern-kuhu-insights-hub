@@ -33,6 +33,9 @@ export type ChatEvent =
       duration_ms: number;
       llm_calls: number;
       tool_calls: number;
+      // The answer's row in chat_log, for the thumbs up/down (Week 9).
+      // null if it could not be recorded.
+      chat_id?: number | null;
     }
   | ({ type: "sql_result" } & SqlAnswerData)
   | { type: "error"; code: string; message: string };

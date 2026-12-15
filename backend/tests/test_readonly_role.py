@@ -54,7 +54,15 @@ def test_readonly_app_still_gets_only_the_users_scope(readonly_db_engine):
 
 @pytest.mark.parametrize(
     "relation",
-    ["sales", "users", "role_permissions", "v_sales_denorm", "distributors", "skus"],
+    [
+        "sales",
+        "users",
+        "role_permissions",
+        "v_sales_denorm",
+        "distributors",
+        "skus",
+        "chat_log",  # Week 9 Task 9: other users' questions
+    ],
 )
 def test_readonly_app_cannot_read_anything_else(readonly_db_engine, relation):
     with pytest.raises(DBAPIError, match="permission denied"):

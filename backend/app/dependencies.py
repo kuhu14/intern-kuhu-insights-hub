@@ -30,9 +30,11 @@ def get_sales_repository(request: Request) -> SalesRepositoryProtocol:
 def get_user_repository() -> UserRepository:
     return UserRepository(engine)
 
+
 def get_chat_log_repository() -> ChatLogRepository:
     """chat_log is written with the app's own login, never readonly_app."""
     return ChatLogRepository(engine)
+
 
 def get_auth_service(
     users: Annotated[UserRepository, Depends(get_user_repository)],

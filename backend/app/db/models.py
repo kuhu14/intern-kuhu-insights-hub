@@ -154,6 +154,7 @@ class User(Base):
 
     permissions: Mapped[RolePermission] = relationship(back_populates="users")
 
+
 class ChatLog(Base):
     """One question asked in the chat and how it was answered (migration 0008).
 

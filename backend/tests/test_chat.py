@@ -168,6 +168,7 @@ def test_reply_streams_token_by_token(client, auth_headers, fake_llm):
         "duration_ms": 42,
         "llm_calls": 1,
         "tool_calls": 0,
+        "chat_id": 1,  # the row in chat_log, for the thumbs up/down
     }
 
 

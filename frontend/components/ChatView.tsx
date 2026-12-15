@@ -11,6 +11,7 @@ import {
   type SqlAnswerData,
 } from "@/lib/chat";
 import { chatSuggestions } from "@/lib/chatSuggestions";
+import { AnswerFeedback } from "@/components/AnswerFeedback";
 import { SqlAnswer } from "@/components/SqlAnswer";
 
 const MAX_LENGTH = 4000; // the API refuses longer messages
@@ -24,6 +25,8 @@ type Turn = {
   error?: string;
   // The queries the assistant ran for this answer: SQL, rows and chart.
   results?: SqlAnswerData[];
+  // The answer's row in chat_log, so the user can rate it.
+  chatId?: number | null;
 };
 
 const ERROR_MESSAGES: Record<number, string> = {
@@ -94,7 +97,11 @@ export function ChatView() {
         }));
         break;
       case "done":
-        updateReply((reply) => ({ ...reply, status: "done" }));
+        updateReply((reply) => ({
+          ...reply,
+          status: "done",
+          chatId: event.chat_id ?? null,
+        }));
         break;
       case "error":
         updateReply((reply) => ({
@@ -233,6 +240,9 @@ export function ChatView() {
                   <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
                     {turn.content}
                   </p>
+                ) : null}
+                {turn.status === "done" && turn.chatId ? (
+                  <AnswerFeedback chatId={turn.chatId} />
                 ) : null}
                 {turn.status === "waiting" ? (
                   <p className="text-slate-600">Thinking...</p>
