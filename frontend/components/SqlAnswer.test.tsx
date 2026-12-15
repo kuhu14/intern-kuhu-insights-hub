@@ -1,0 +1,90 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { SqlAnswerData } from "@/lib/chat";
+import { columnTitle, formatAxis, formatCell, SqlAnswer } from "./SqlAnswer";
+
+function answer(change: Partial<SqlAnswerData> = {}): SqlAnswerData {
+  return {
+    sql: "SELECT region, SUM(net_value) AS net_sales FROM v_sales_scoped GROUP BY 1 LIMIT 200",
+    columns: ["region", "net_sales"],
+    rows: [
+      ["West", 12445272.73],
+      ["North", 9500000.5],
+    ],
+    row_count: 2,
+    duration_ms: 20,
+    truncated: false,
+    chart: { kind: "bar", x: "region", y: "net_sales" },
+    ...change,
+  };
+}
+
+describe("SqlAnswer", () => {
+  it("shows the SQL that ran", () => {
+    render(<SqlAnswer data={answer()} />);
+    expect(screen.getByText("SQL used")).toBeInTheDocument();
+    expect(screen.getByText(answer().sql)).toBeInTheDocument();
+  });
+
+  it("shows every row in a table with readable headings", () => {
+    render(<SqlAnswer data={answer()} />);
+    expect(
+      screen.getByRole("columnheader", { name: "Net sales" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "1,24,45,272.73" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(3); // heading + 2 rows
+    expect(screen.getByText("2 rows in 20 ms")).toBeInTheDocument();
+  });
+
+  it("draws a chart only when the API suggests one", () => {
+    const { rerender } = render(<SqlAnswer data={answer()} />);
+    expect(
+      screen.getByRole("figure", { name: "Chart of net sales by region" }),
+    ).toBeInTheDocument();
+
+    rerender(<SqlAnswer data={answer({ chart: null })} />);
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+  });
+
+  it("says plainly when no rows match", () => {
+    render(
+      <SqlAnswer data={answer({ rows: [], row_count: 0, chart: null })} />,
+    );
+    expect(screen.getByText("No rows match.")).toBeInTheDocument();
+    expect(screen.getByText("0 rows in 20 ms")).toBeInTheDocument();
+  });
+
+  it("says when the 200-row limit cut the result", () => {
+    render(<SqlAnswer data={answer({ truncated: true, row_count: 200 })} />);
+    expect(
+      screen.getByText(/Only the first 200 rows are shown/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("formatting", () => {
+  it("writes cells like the dashboard", () => {
+    expect(formatCell(464383.64)).toBe("4,64,383.64");
+    expect(formatCell(-188502.86)).toBe("-1,88,502.86");
+    expect(formatCell(1316)).toBe("1,316");
+    expect(formatCell("2026-04")).toBe("Apr 2026");
+    expect(formatCell("Zandu Balm 25 ml")).toBe("Zandu Balm 25 ml");
+    expect(formatCell(true)).toBe("Yes");
+    expect(formatCell(null)).toBe("–");
+  });
+
+  it("turns column names into headings", () => {
+    expect(columnTitle("net_sales")).toBe("Net sales");
+    expect(columnTitle("region")).toBe("Region");
+  });
+
+  it("shortens axis numbers", () => {
+    expect(formatAxis(15000000)).toBe("1.5 Cr");
+    expect(formatAxis(4000000)).toBe("40 L");
+    expect(formatAxis(50000)).toBe("50,000");
+    expect(formatAxis(12.5)).toBe("12.5");
+    expect(formatAxis(-200000)).toBe("-2 L");
+  });
+});

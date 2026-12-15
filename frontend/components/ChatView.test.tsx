@@ -125,6 +125,55 @@ describe("ChatView", () => {
     expect(screen.queryByText(/Thinking/)).not.toBeInTheDocument();
   });
 
+  it("shows the SQL, the result table and the chart before the answer", async () => {
+    renderChat();
+    await ask("Show monthly net sales for Kesh King");
+
+    stream.push(
+      sse("tool", {
+        name: "run_sql",
+        arguments: {},
+        label: "run_sql",
+        ok: true,
+      }) +
+        sse("sql_result", {
+          sql: "SELECT to_char(invoice_date, 'YYYY-MM') AS month, SUM(net_value) AS net_sales FROM v_sales_scoped GROUP BY 1",
+          columns: ["month", "net_sales"],
+          rows: [
+            ["2026-04", 464383.64],
+            ["2026-05", 539280.42],
+          ],
+          row_count: 2,
+          duration_ms: 15,
+          truncated: false,
+          chart: { kind: "line", x: "month", y: "net_sales" },
+        }),
+    );
+
+    expect(await screen.findByText("SQL used")).toBeInTheDocument();
+    expect(screen.getByText(/SELECT to_char/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("table", { name: /Result of the query: 2 rows/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Apr 2026" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "4,64,383.64" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("figure", { name: "Chart of net sales by month" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Thinking/)).toBeInTheDocument(); // words still to come
+
+    stream.push(sse("token", { text: "Sales peaked in May 2026." }) + DONE);
+    stream.end();
+    const answer = await screen.findByText("Sales peaked in May 2026.");
+    // The words come after the table, as question, SQL, result, explanation.
+    const table = screen.getByRole("table");
+    expect(
+      table.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("Stop cancels the request and keeps the text so far", async () => {
     renderChat();
     await ask("Total sales?");

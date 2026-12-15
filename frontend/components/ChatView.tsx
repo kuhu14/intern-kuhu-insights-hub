@@ -8,8 +8,10 @@ import {
   warmUpChat,
   type ChatEvent,
   type ChatMessage,
+  type SqlAnswerData,
 } from "@/lib/chat";
 import { chatSuggestions } from "@/lib/chatSuggestions";
+import { SqlAnswer } from "@/components/SqlAnswer";
 
 const MAX_LENGTH = 4000; // the API refuses longer messages
 const MAX_HISTORY = 20; // the API takes at most 20 messages
@@ -20,6 +22,8 @@ type Turn = {
   // Only for the assistant's turns.
   status?: "waiting" | "streaming" | "done" | "stopped" | "error";
   error?: string;
+  // The queries the assistant ran for this answer: SQL, rows and chart.
+  results?: SqlAnswerData[];
 };
 
 const ERROR_MESSAGES: Record<number, string> = {
@@ -82,7 +86,13 @@ export function ChatView() {
         }));
         break;
       case "tool":
-        break; // how the answer was found is not shown to the user
+        break; // a failed try is not shown; a query that ran comes as sql_result
+      case "sql_result":
+        updateReply((reply) => ({
+          ...reply,
+          results: [...(reply.results ?? []), event],
+        }));
+        break;
       case "done":
         updateReply((reply) => ({ ...reply, status: "done" }));
         break;
@@ -212,9 +222,13 @@ export function ChatView() {
             ) : (
               <div
                 key={index}
-                className="flex max-w-[85%] flex-col items-start gap-2 self-start"
+                className={`flex flex-col items-start gap-2 self-start ${turn.results?.length ? "w-full" : "max-w-[85%]"}`}
               >
                 <span className="sr-only">Assistant: </span>
+                {/* The question's answer in order: SQL, rows, then the words. */}
+                {turn.results?.map((result, resultIndex) => (
+                  <SqlAnswer key={resultIndex} data={result} />
+                ))}
                 {turn.content ? (
                   <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
                     {turn.content}
