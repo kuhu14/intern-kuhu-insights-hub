@@ -173,6 +173,29 @@ def expected_items(expected: str) -> list[tuple[str | None, float | None]]:
     return items
 
 
+def dates_in_where(sql: str) -> bool:
+    """True if the outer WHERE keeps only rows from a start date on.
+
+    For "who had no sales in a period" the dates belong inside FILTER. In
+    WHERE they drop the very names that had no sales, so the query always
+    says "none", right only by luck (found in the v6 and v7 runs of Task 8).
+    """
+    import sqlglot
+    from sqlglot import exp
+
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.ParseError:
+        return False
+    where = tree.args.get("where")
+    if where is None:
+        return False
+    for node in where.find_all(exp.GTE, exp.GT, exp.EQ, exp.Between):
+        if any(c.name == "invoice_date" for c in node.find_all(exp.Column)):
+            return True
+    return False
+
+
 # ---------- one answer ----------
 
 
@@ -252,6 +275,8 @@ def grade(question: Question, answer: Answer) -> Grade:
     if fmt == "empty_result":
         if ran_sql and answer.row_count:
             return Grade("FAIL", f"the query found {answer.row_count} rows")
+        if any(dates_in_where(s) for s in answer.sql):
+            return Grade("FAIL", "the query can never find a name: dates in WHERE")
         if NONE_ANSWER.search(reply):
             return Grade("PASS", 'a clear "none"')
         return Grade("FAIL", 'no clear "none" in the reply')

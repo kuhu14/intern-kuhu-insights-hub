@@ -132,3 +132,14 @@ def test_a_union_gets_one_limit_for_the_whole_result():
 def test_the_sql_that_runs_is_rewritten_from_the_checked_tree():
     checked = validate_sql("select   sum(net_value)   from v_sales_scoped")
     assert checked.sql == "SELECT SUM(net_value) FROM v_sales_scoped LIMIT 200"
+
+
+def test_round_without_digits_keeps_the_paise():
+    # Task 8: the model wrote ROUND(SUM(net_value)) and lost the paise.
+    checked = validate_sql(
+        "SELECT ROUND(SUM(net_value)) AS a, ROUND(SUM(net_value), 0) AS b, "
+        "ROUND(SUM(qty), 1) AS c FROM v_sales_scoped"
+    )
+    assert "ROUND(SUM(net_value), 2) AS a" in checked.sql
+    assert "ROUND(SUM(net_value), 0) AS b" in checked.sql  # an explicit 0 is kept
+    assert "ROUND(SUM(qty), 1) AS c" in checked.sql

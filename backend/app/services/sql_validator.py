@@ -14,6 +14,10 @@ only if:
 5. it returns at most MAX_ROWS rows: LIMIT 200 is added when there is no LIMIT,
    and a larger LIMIT is lowered to 200.
 
+One more change is made (Week 9, Task 8): ROUND(x) with no digits becomes
+ROUND(x, 2). Money has paise, and the model sometimes left out the 2, which
+turned 464383.64 into 464384. An explicit ROUND(x, 0) is kept.
+
 The SQL that runs is the one sqlglot writes back from the checked tree, never
 the model's own text, so what runs is exactly what was checked.
 
@@ -212,6 +216,14 @@ def _apply_limit(tree: exp.Query) -> tuple[exp.Query, bool]:
     return tree.limit(MAX_ROWS, copy=False), True
 
 
+def _round_to_paise(tree: exp.Query) -> exp.Query:
+    """ROUND(x) -> ROUND(x, 2): two decimals, like every amount in the app."""
+    for node in tree.find_all(exp.Round):
+        if node.args.get("decimals") is None:
+            node.set("decimals", exp.Literal.number(2))
+    return tree
+
+
 def validate_sql(sql: str) -> ValidatedSql:
     """The query to run, or SqlValidationError saying what is wrong."""
     tree = _parse_one_select(sql)
@@ -219,5 +231,6 @@ def validate_sql(sql: str) -> ValidatedSql:
     _check_relations(tree)
     _check_functions(tree)
     _check_reads_the_view(tree)
+    tree = _round_to_paise(tree)
     tree, limit_added = _apply_limit(tree)
     return ValidatedSql(sql=tree.sql(dialect="postgres"), limit_added=limit_added)

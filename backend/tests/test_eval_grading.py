@@ -113,6 +113,42 @@ def test_q17_needs_a_clear_none():
     assert grade(q17, table([["Surat Distributors"]])).verdict == "FAIL"
 
 
+def test_q17_none_from_a_query_that_cannot_find_anyone_fails():
+    # The v6 run: dates in WHERE, so HAVING COUNT(*) = 0 is never true.
+    lucky = Answer(
+        reply="None.",
+        row_count=0,
+        sql=[
+            "SELECT distributor_name FROM v_sales_scoped WHERE state = 'Gujarat' "
+            "AND invoice_date >= '2026-09-01' AND invoice_date < '2026-10-01' "
+            "GROUP BY distributor_name HAVING COUNT(*) = 0"
+        ],
+    )
+    assert grade(QUESTIONS["Q17"], lucky).verdict == "FAIL"
+    # The v7 run: the dates in FILTER and in WHERE. Still cannot find anyone.
+    both = Answer(
+        reply="None.",
+        row_count=0,
+        sql=[
+            "SELECT distributor_name FROM v_sales_scoped WHERE state = 'Gujarat' "
+            "AND invoice_date >= '2026-09-01' GROUP BY distributor_name "
+            "HAVING COUNT(*) FILTER (WHERE invoice_date >= '2026-09-01' "
+            "AND invoice_date < '2026-10-01') = 0"
+        ],
+    )
+    assert grade(QUESTIONS["Q17"], both).verdict == "FAIL"
+    right = Answer(
+        reply="None.",
+        row_count=0,
+        sql=[
+            "SELECT distributor_name FROM v_sales_scoped WHERE state = 'Gujarat' "
+            "GROUP BY distributor_name HAVING COUNT(*) FILTER (WHERE invoice_date "
+            ">= '2026-09-01' AND invoice_date < '2026-10-01') = 0"
+        ],
+    )
+    assert grade(QUESTIONS["Q17"], right).verdict == "PASS"
+
+
 @pytest.mark.parametrize(
     ("qid", "answer", "verdict"),
     [

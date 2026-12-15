@@ -66,7 +66,7 @@ One row is one invoice line: one product sold to, or returned by, one distributo
 - The data runs from 2025-04-01 to 2026-09-28. There is nothing before or after.
 - The fiscal year (FY) runs 1 April to 31 March. FY 2025-26 = 2025-04-01 to 2026-03-31. FY 2026-27 starts 2026-04-01 and only has data up to September 2026.
 - Quarters of a fiscal year: Q1 = April to June, Q2 = July to September, Q3 = October to December, Q4 = January to March of the next calendar year.
-- Half years: H1 = April to September, H2 = October to March.
+- Half years: H1 = April to September, H2 = October to March. H1 FY 2025-26 = `invoice_date >= '2025-04-01' AND invoice_date < '2025-10-01'`; H1 FY 2026-27 = `invoice_date >= '2026-04-01' AND invoice_date < '2026-10-01'`.
 - "Calendar year 2025" means January to December 2025; the data for it starts in April.
 - Write a date range with the first day and the day after the last one: FY 2025-26 is `invoice_date >= '2025-04-01' AND invoice_date < '2026-04-01'`.
 - Month label: `to_char(invoice_date, 'YYYY-MM')`. Group and sort by it.
