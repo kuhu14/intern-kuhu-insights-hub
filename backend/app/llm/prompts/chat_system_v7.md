@@ -17,12 +17,12 @@ Changes from v6 (Task 8, iteration 2), from the answers of the v6 run:
   the order the question names them (earlier first) and got the sign wrong;
 - rule 6: a _pct column is already a percentage (v6 wrote 0.47 as "47%");
 - filters: a state stays a state filter (v6 filtered on the region instead);
-- found while testing v7: "no sales" put the dates in WHERE as well as in
-  FILTER (the pattern now says WHERE takes no dates), and the month rule made
-  the model split a one-period share by month (rule 3 now says a share or a
-  total for one period is one figure).
-  Also new in this iteration, in code: the SQL validator turns ROUND(x) into
-  ROUND(x, 2), because v6 once left out the 2 and lost the paise.
+- found while testing v7: the month rule made the model split a one-period
+  share by month, so there is now a share pattern with no GROUP BY. The
+  model also puts the "no sales" dates in WHERE however the pattern is
+  written (tried: "never in WHERE", "WHERE without any date", and an EXCEPT
+  pattern); that query can only say "none". It is a known error of
+  llama3.1:8b, and the evaluation now marks it FAIL instead of a lucky pass.
 
 <!-- system -->
 
@@ -67,11 +67,16 @@ Units sold, net of returns (no is_return filter: credit notes take the returned 
 
     SELECT SUM(qty) AS units FROM v_sales_scoped WHERE <filters>
 
-Names with no sales in a period (the period is whole: a month runs from its 1st day to the 1st day of the next month). The dates go only inside FILTER, never in WHERE: in WHERE they would drop the very names that had no sales:
+Names with no sales in a period (a month runs from its 1st day to the 1st day of the next month). The dates go only inside FILTER; WHERE has no date, or the names without sales would be dropped before they are counted:
 
     SELECT <name column> FROM v_sales_scoped WHERE <filters without any date>
     GROUP BY <name column>
     HAVING COUNT(*) FILTER (WHERE invoice_date >= '<period start>' AND invoice_date < '<day after period end>') = 0
+
+Share of a part in percent, for one period (one figure, no GROUP BY):
+
+    SELECT ROUND(100 * SUM(net_value) FILTER (WHERE <the part, such as channel = '...'>) / SUM(net_value), 2) AS share_pct
+    FROM v_sales_scoped WHERE <period dates and other filters>
 
 ### How to answer
 

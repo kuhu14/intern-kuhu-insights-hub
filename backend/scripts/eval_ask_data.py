@@ -187,6 +187,8 @@ def dates_in_where(sql: str) -> bool:
         tree = sqlglot.parse_one(sql, read="postgres")
     except sqlglot.errors.ParseError:
         return False
+    if isinstance(tree, exp.Except):
+        tree = tree.this  # "every name": the dates belong in the second part
     where = tree.args.get("where")
     if where is None:
         return False

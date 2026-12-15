@@ -137,6 +137,14 @@ def test_q17_none_from_a_query_that_cannot_find_anyone_fails():
         ],
     )
     assert grade(QUESTIONS["Q17"], both).verdict == "FAIL"
+    every_name_except = (
+        "SELECT DISTINCT distributor_name FROM v_sales_scoped WHERE state = "
+        "'Gujarat' EXCEPT SELECT DISTINCT distributor_name FROM v_sales_scoped "
+        "WHERE state = 'Gujarat' AND invoice_date >= '2026-09-01' "
+        "AND invoice_date < '2026-10-01'"
+    )
+    good = Answer(reply="None.", row_count=0, sql=[every_name_except])
+    assert grade(QUESTIONS["Q17"], good).verdict == "PASS"
     right = Answer(
         reply="None.",
         row_count=0,
