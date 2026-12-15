@@ -5,14 +5,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, status
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
+from app.db.session import readonly_engine
 from app.dependencies import get_sales_service, require_permission
 from app.llm.client import LLMClient, get_llm_client
+from app.repositories.sales_repository import DataScope
 from app.repositories.user_repository import UserRecord
 from app.schemas.chat import ChatRequest
 from app.schemas.errors import AUTH_ERROR_RESPONSES, ERROR_RESPONSES
 from app.services.chat_service import ChatService
 from app.services.chat_tools import ChatTools
 from app.services.sales_service import SalesService
+from app.services.sql_tool import SqlTool
 
 # Needs a login (401) and the use_ai_chat permission (403 for viewers).
 router = APIRouter(
@@ -25,6 +28,21 @@ ChatUser = Annotated[UserRecord, Depends(require_permission("use_ai_chat"))]
 LLMDep = Annotated[LLMClient, Depends(get_llm_client)]
 # The same scoped service as /sales: the chat tools see only the user's data.
 SalesDep = Annotated[SalesService, Depends(get_sales_service)]
+
+
+def make_tools(sales: SalesService, user: UserRecord) -> ChatTools:
+    """The chat tools for one question, all limited to the user's scope.
+
+    run_sql logs in as readonly_app (migration 0007) and counts this question's
+    failed tries, so a new SqlTool is made for every request.
+    """
+    scope = DataScope(region=user.region_scope, brand=user.brand_scope)
+    return ChatTools(
+        sales,
+        user.region_scope,
+        user.brand_scope,
+        sql=SqlTool(scope, readonly_engine),
+    )
 
 
 async def events_in_thread(events: Iterator[str]) -> AsyncIterator[str]:
@@ -53,7 +71,7 @@ def warm_up(
     user: ChatUser, llm: LLMDep, sales: SalesDep, background: BackgroundTasks
 ) -> None:
     """Called when the chat page opens. Answers at once; the model loads after."""
-    tools = ChatTools(sales, user.region_scope, user.brand_scope)
+    tools = make_tools(sales, user)
     background.add_task(ChatService(llm, user, tools).warm_up)
 
 
@@ -76,7 +94,7 @@ async def chat(
 
     The model may call get_total_sales, which sees only the user's own data.
     """
-    tools = ChatTools(sales, user.region_scope, user.brand_scope)
+    tools = make_tools(sales, user)
     service = ChatService(llm, user, tools)
     return StreamingResponse(
         events_in_thread(service.stream(body.messages)),

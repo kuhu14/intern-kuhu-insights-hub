@@ -19,6 +19,12 @@ user waits half as long. Otherwise (the model got the arguments wrong) the resul
 is added to the conversation and the model is called again, at most
 MAX_TOOL_ROUNDS times; the last call is made without tools so it must answer.
 
+run_sql (Week 9) returns rows, not an answer, so the model is called again to
+explain them. A query that was refused or failed goes back to the model with
+the error, so it can correct it: the first try and 2 corrections, then one
+call to answer, is MAX_TOOL_ROUNDS = 4. SqlTool gives up with an apology after
+the third failed try.
+
 warm_up() loads the model and lets Ollama read the system prompt and the tools
 before the first question; Ollama then reuses that work.
 """
@@ -39,7 +45,7 @@ from app.services.chat_tools import CHAT_TOOLS, ChatTools
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = "chat_system_v3"
-MAX_TOOL_ROUNDS = 3
+MAX_TOOL_ROUNDS = 4  # run_sql: first try + 2 self-corrections + the answer
 
 
 def sse(event: str, data: dict[str, Any]) -> str:

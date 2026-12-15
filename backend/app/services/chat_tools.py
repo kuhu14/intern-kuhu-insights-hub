@@ -1,8 +1,11 @@
 """The tools the /chat model may call, run with the logged-in user's scope.
 
-There is one tool, get_total_sales. It goes through SalesService.summarize,
-the same code as GET /sales/summary, so the scope checks are the same: a
-regional manager asking for another region gets an error back, never data.
+get_total_sales (Week 8) goes through SalesService.summarize, the same code as
+GET /sales/summary, so the scope checks are the same: a regional manager asking
+for another region gets an error back, never data.
+
+run_sql (Week 9) runs one checked SELECT on v_sales_scoped as readonly_app; see
+app/services/sql_tool.py.
 
 The app writes the answer itself (ToolOutcome.reply), so the model is not called
 a second time just to repeat the figure. On a laptop CPU that halves the wait,
@@ -26,6 +29,7 @@ from app.llm.client import ToolCall
 from app.schemas.enums import Region
 from app.schemas.sales import SalesSummaryParams
 from app.services.sales_service import SalesService
+from app.services.sql_tool import SqlResult, SqlTool
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +83,7 @@ class ToolOutcome:
     result: dict[str, Any]  # sent back to the model if it has to answer
     ok: bool
     reply: str | None = None  # the finished answer; None: the model must go on
+    sql_result: SqlResult | None = None  # run_sql: the rows, for the user
 
 
 def clean_arguments(raw: dict[str, Any]) -> dict[str, str]:
@@ -131,13 +136,20 @@ def total_sales_reply(params: SalesSummaryParams, result: dict[str, Any]) -> str
 
 class ChatTools:
     def __init__(
-        self, sales: SalesService, scope_region: str | None, scope_brand: str | None
+        self,
+        sales: SalesService,
+        scope_region: str | None,
+        scope_brand: str | None,
+        sql: SqlTool | None = None,
     ) -> None:
         self._sales = sales
         self._scope_region = scope_region
         self._scope_brand = scope_brand
+        self._sql = sql
 
     def run(self, call: ToolCall) -> ToolOutcome:
+        if call.name == "run_sql" and self._sql is not None:
+            return self._run_sql(call)
         if call.name != "get_total_sales":
             return ToolOutcome(
                 label=f"{call.name}()",
@@ -159,6 +171,20 @@ class ChatTools:
             result=result,
             ok=ok,
             reply=reply,
+        )
+
+    def _run_sql(self, call: ToolCall) -> ToolOutcome:
+        assert self._sql is not None
+        outcome = self._sql.run(call.arguments)
+        ran = outcome.result
+        sql = ran.sql if ran else str(call.arguments.get("sql") or "")
+        return ToolOutcome(
+            label="run_sql",
+            arguments={"sql": sql},
+            result=outcome.for_model,
+            ok=ran is not None,
+            reply=outcome.reply,
+            sql_result=ran,
         )
 
     def _match_brand(self, brand: str) -> str | None:
