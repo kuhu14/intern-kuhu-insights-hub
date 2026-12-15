@@ -140,6 +140,26 @@ def db_engine() -> Engine:
         pytest.skip(f"Postgres is not reachable.\n{SETUP_HINT}")
     return engine
 
+@pytest.fixture(scope="session")
+def readonly_db_engine() -> Engine:
+    """The engine the Week 9 SQL tool uses, logged in as readonly_app."""
+    from app.db.session import readonly_engine
+
+    if not settings.readonly_app_password:
+        pytest.skip(
+            "READONLY_APP_PASSWORD is not set in .env. Set it, then from backend/ run:\n"
+            "  python -m alembic upgrade head\n"
+            "  python scripts/set_readonly_password.py"
+        )
+    try:
+        with readonly_engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except OperationalError as error:
+        pytest.fail(
+            "Cannot log in as readonly_app. Run 'python -m alembic upgrade head' "
+            f"and 'python scripts/set_readonly_password.py'.\n{error}"
+        )
+    return readonly_engine
 
 @pytest.fixture
 def db_conn(db_engine: Engine) -> Iterator[Connection]:
