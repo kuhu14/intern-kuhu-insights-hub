@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     postgres_db: str = Field("insights_hub", validation_alias="POSTGRES_DB")
     postgres_host: str = Field("localhost", validation_alias="POSTGRES_HOST")
     postgres_port: int = Field(5432, validation_alias="POSTGRES_PORT")
-    
+
     # The login the Week 9 SQL tool uses (migration 0007): SELECT on
     # v_sales_scoped only, 5 s statement timeout. Set its password in .env, then
     # run scripts/set_readonly_password.py.
@@ -83,7 +83,7 @@ class Settings(BaseSettings):
             port=self.postgres_port,
             database=self.postgres_db,
         )
-    
+
     @property
     def readonly_database_url(self) -> URL:
         """Same database, but logged in as readonly_app."""

@@ -236,14 +236,16 @@ Schema diagram: [`docs/erd.md`](docs/erd.md).
 2. Start Postgres 16, either way:
    - **Docker:** `docker compose up -d` (repo root)
    - **Local install:** install PostgreSQL 16, then create the user and database from `.env`:
-     `CREATE USER insights WITH PASSWORD '...'; CREATE DATABASE insights_hub OWNER insights;`
+     `CREATE USER insights WITH PASSWORD '...' CREATEROLE; CREATE DATABASE insights_hub OWNER insights;`
+     (`CREATEROLE` lets migration 0007 create the `readonly_app` role.)
 3. From `backend/` with the venv active:
 
 ```powershell
 pip install -r requirements.txt
-python -m alembic upgrade head      # 0001 tables, 0002 indexes, 0003 view v_sales_denorm, 0004 users, 0005 token_version
+python -m alembic upgrade head      # 0001 tables ... 0005 token_version, 0006 view v_sales_scoped, 0007 role readonly_app
 python scripts/seed_db.py           # masters from Excel, sales from clean CSV; safe to re-run
 python scripts/seed_users.py        # Week 7 users (Argon2id hashes) and role_permissions; safe to re-run
+python scripts/set_readonly_password.py  # Week 9: readonly_app gets READONLY_APP_PASSWORD from .env
 ```
 
 The seed prints: regions 4, states 12, distributors 24, brands 8, skus 23, sales 5,418,
@@ -277,7 +279,7 @@ $env:REPOSITORY = "postgres"; python -m pytest    # postgres mode
 ### Migrations
 
 ```powershell
-python -m alembic current           # 0004 (head)
+python -m alembic current           # 0007 (head)
 python -m alembic downgrade base    # drop everything
 python -m alembic upgrade head      # rebuild
 ```
@@ -288,17 +290,21 @@ python -m alembic upgrade head      # rebuild
 | `0002_add_indexes`        | Indexes on `sales(invoice_date)`, `sales(distributor_id)`, `sales(sku_id)` |
 | `0003` (`v_sales_denorm`) | View joining sales to distributor, state, region, SKU and brand            |
 | `0004_users`              | `users` and `role_permissions` tables for login and roles (Week 7)         |
+| `0005` (`token_version`)  | Triggers that log a user out when they or their role change (Week 7)       |
+| `0006` (`v_sales_scoped`) | View for the SQL assistant, filtered by `app.region_scope`/`brand_scope`   |
+| `0007` (`readonly_app`)   | Role for the SQL tool: SELECT on `v_sales_scoped` only, 5 s timeout        |
 
 Index evidence (EXPLAIN ANALYZE before/after): [`docs/week04-explain.md`](docs/week04-explain.md).
 View checks: [`docs/week04-view-checks.sql`](docs/week04-view-checks.sql).
 
 ### Database settings (`.env`)
 
-| Variable                                              | Default                         | Purpose              |
-| ----------------------------------------------------- | ------------------------------- | -------------------- |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `insights` / – / `insights_hub` | Login and database   |
-| `POSTGRES_HOST` / `POSTGRES_PORT`                     | `localhost` / `5432`            | Where Postgres runs  |
-| `REPOSITORY`                                          | `file`                          | `file` or `postgres` |
+| Variable                                              | Default                         | Purpose               |
+| ----------------------------------------------------- | ------------------------------- | --------------------- |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `insights` / – / `insights_hub` | Login and database    |
+| `POSTGRES_HOST` / `POSTGRES_PORT`                     | `localhost` / `5432`            | Where Postgres runs   |
+| `REPOSITORY`                                          | `file`                          | `file` or `postgres`  |
+| `READONLY_APP_USER` / `READONLY_APP_PASSWORD`         | `readonly_app` / –              | Week 9 SQL tool login |
 
 ## Frontend (Week 5)
 
@@ -426,14 +432,14 @@ and a typical answer takes 5 to 12 seconds.
 
 ### Settings (`.env`)
 
-| Variable              | Default                  | Purpose                                          |
-| --------------------- | ------------------------ | ------------------------------------------------ |
-| `OLLAMA_URL`          | `http://localhost:11434` | Where Ollama runs                                |
-| `LLM_MODEL_LABEL`     | `llama3.1:8b`            | Model for labelling the 40 notes                 |
-| `LLM_MODEL_CHAT`      | `llama3.1:8b`            | Model for `/chat`                                |
-| `LLM_TIMEOUT_SECONDS` | `120`                    | Longest wait for the next piece of a reply       |
-| `LLM_MAX_RETRIES`     | `2`                      | Extra tries when Ollama is down, slow or busy    |
-| `LLM_KEEP_ALIVE`      | `30m`                    | How long the model stays in memory after a call  |
+| Variable              | Default                  | Purpose                                         |
+| --------------------- | ------------------------ | ----------------------------------------------- |
+| `OLLAMA_URL`          | `http://localhost:11434` | Where Ollama runs                               |
+| `LLM_MODEL_LABEL`     | `llama3.1:8b`            | Model for labelling the 40 notes                |
+| `LLM_MODEL_CHAT`      | `llama3.1:8b`            | Model for `/chat`                               |
+| `LLM_TIMEOUT_SECONDS` | `120`                    | Longest wait for the next piece of a reply      |
+| `LLM_MAX_RETRIES`     | `2`                      | Extra tries when Ollama is down, slow or busy   |
+| `LLM_KEEP_ALIVE`      | `30m`                    | How long the model stays in memory after a call |
 
 Each model call logs one line with the model, token counts and time. Prompts and
 replies are never logged, because they can hold customer data.
@@ -460,8 +466,9 @@ Log in as a user whose role has `use_ai_chat` (every role except viewer) and ope
 **Chat**. Ask, for example, "What are the total sales in the West region?"
 
 - The reply appears token by token; **Stop** ends it, and the model stops too.
-- For sales totals the model calls the tool `get_total_sales(region?, brand?,
-  date_from?, date_to?)`, and the app writes the answer from its result. The model is
+- For sales totals the model calls the tool
+  `get_total_sales(region?, brand?, date_from?, date_to?)`, and the app writes the
+  answer from its result. The model is
   not called a second time, which halves the wait. The page does not show the tool.
 - The tool uses the same scoped service as `/sales/summary`, so it only sees the user's
   own data: admin01 gets West = ₹18,726,486.86, while rm_north asking for West gets
