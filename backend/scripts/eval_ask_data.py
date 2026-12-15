@@ -5,6 +5,7 @@ the answers. Each run is added to docs/week09-eval-report.md.
     python scripts/eval_ask_data.py --note "prompt v5"  # a note for the report
     python scripts/eval_ask_data.py --only Q03,Q06      # a few (a partial run)
     python scripts/eval_ask_data.py --user rm_north     # scope check
+        python scripts/eval_ask_data.py --prompt chat_system_v5  # an older prompt
 
 Questions and expected answers: datasets/week09/week09_question_set.xlsx. The
 expected answers are for admin01, who sees everything. For any other user the
@@ -555,12 +556,23 @@ def main() -> int:
     parser.add_argument("--only", help="question ids, e.g. Q03,Q06")
     parser.add_argument("--note", default="", help="a note for the report")
     parser.add_argument(
+        "--prompt",
+        help="system prompt to use, e.g. chat_system_v5 (default: the app's own)",
+    )
+    parser.add_argument(
         "--no-report", action="store_true", help="print only, do not write the report"
     )
     args = parser.parse_args()
 
     from app.config import settings
-    from app.services.chat_service import SYSTEM_PROMPT
+    from app.llm.prompt_files import PROMPTS_DIR
+    from app.services import chat_service
+
+    if args.prompt:
+        if not (PROMPTS_DIR / f"{args.prompt}.md").exists():
+            raise SystemExit(f"No prompt {args.prompt}.md in {PROMPTS_DIR}")
+        chat_service.SYSTEM_PROMPT = args.prompt  # this run only, in this process
+    SYSTEM_PROMPT = chat_service.SYSTEM_PROMPT
 
     questions = load_questions()
     if args.only:
