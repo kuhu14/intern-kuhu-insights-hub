@@ -597,10 +597,10 @@ python scripts/eval_ask_data.py --user rm_north --no-report  # scope check only
 | 1   | v5     | 12/18      | 4/4        |
 | 2   | v6     | 15/18      | 4/4        |
 | 3   | v7     | 17/18      | 4/4        |
-| 4   | v8     | N/18       | 4/4        |
+| 4   | v8     | 18/18      | 4/4        |
 
-The report names the cause of every wrong answer. The one left, Q17 ("which
-distributors had no sales"), is a known error of llama3.1:8b.
+The report names the cause of every wrong answer. Run 4 (v8) got all 18 right,
+including Q17 ("which distributors had no sales"), wrong in every earlier run.
 
 ### Week 9 tests
 
