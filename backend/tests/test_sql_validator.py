@@ -86,6 +86,7 @@ FORBIDDEN = {
     "pg_catalog": ("SELECT * FROM pg_catalog.pg_roles", "pg_catalog"),
     "information_schema": ("SELECT * FROM information_schema.tables", "information"),
     "TABLE shortcut": ("TABLE sales", "sales"),
+    "no view (greeting)": ("SELECT 1", "must read from v_sales_scoped"),
     "empty": ("   ", "empty"),
     "nonsense": ("SELEC * FROM v_sales_scoped", "could not be read"),
 }

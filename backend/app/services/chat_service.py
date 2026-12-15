@@ -6,6 +6,11 @@ Events, each `event: <name>` plus one line of JSON `data`:
     token  {"text": "..."}                     a piece of the reply, in order
     tool   {"name": .., "arguments": {..}, "label": "get_total_sales(region=West)",
             "ok": true}                        the model used a tool
+    sql_result {"sql": .., "columns": [..], "rows": [[..]], "row_count": ..,
+            "duration_ms": .., "truncated": false,
+            "chart": {"kind": "line" | "bar", "x": .., "y": ..} | null}
+                                               a run_sql query ran: the UI shows
+                                               the SQL, the table and the chart
     done   {"input_tokens": .., "output_tokens": .., "duration_ms": ..,
             "llm_calls": .., "tool_calls": ..}
     error  {"code": "LLM_UNAVAILABLE", "message": "..."}
@@ -37,14 +42,15 @@ from collections.abc import Iterator, Sequence
 from typing import Any
 
 from app.llm.client import LLMClient, LLMError
-from app.llm.prompt_files import load_system_prompt
+from app.llm.prompt_files import load_schema_notes, load_system_prompt
 from app.repositories.user_repository import UserRecord
 from app.schemas.chat import ChatMessage
 from app.services.chat_tools import CHAT_TOOLS, ChatTools
+from app.services.sql_tool import answer_data
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v3"
+SYSTEM_PROMPT = "chat_system_v4"
 MAX_TOOL_ROUNDS = 4  # run_sql: first try + 2 self-corrections + the answer
 
 
@@ -68,6 +74,7 @@ class ChatService:
     def build_messages(self, history: Sequence[ChatMessage]) -> list[dict[str, Any]]:
         system = load_system_prompt(
             SYSTEM_PROMPT,
+            schema=load_schema_notes(),
             full_name=self._user.full_name,
             role=self._user.role,
             scope=describe_scope(self._user),
@@ -161,6 +168,8 @@ class ChatService:
                         "ok": outcome.ok,
                     },
                 )
+                if outcome.sql_result is not None:
+                    yield sse("sql_result", answer_data(outcome.sql_result))
                 messages.append(
                     {
                         "role": "tool",

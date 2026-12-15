@@ -4,6 +4,18 @@ import type { components } from "./api-types";
 
 export type ChatMessage = components["schemas"]["ChatMessage"];
 
+/** A query the assistant ran: shown with its answer (Week 9). */
+export type SqlAnswerData = {
+  sql: string;
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+  row_count: number;
+  duration_ms: number;
+  truncated: boolean; // LIMIT 200 was added and reached: there may be more rows
+  // Two columns, a label and a number: a line over time, bars for names.
+  chart: { kind: "line" | "bar"; x: string; y: string } | null;
+};
+
 /** The events POST /chat streams back (Server-Sent Events). */
 export type ChatEvent =
   | { type: "token"; text: string }
@@ -22,9 +34,10 @@ export type ChatEvent =
       llm_calls: number;
       tool_calls: number;
     }
+  | ({ type: "sql_result" } & SqlAnswerData)
   | { type: "error"; code: string; message: string };
 
-const EVENT_TYPES = new Set(["token", "tool", "done", "error"]);
+const EVENT_TYPES = new Set(["token", "tool", "sql_result", "done", "error"]);
 
 /**
  * Split streamed text into whole events. An event ends with a blank line;

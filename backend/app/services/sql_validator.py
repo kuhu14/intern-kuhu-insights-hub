@@ -7,8 +7,8 @@ only if:
 2. that statement is a SELECT (WITH ... SELECT and UNION of SELECTs included),
    with nothing inside that writes or locks: no INSERT, UPDATE, DELETE, MERGE,
    SELECT INTO, FOR UPDATE, SET, COPY, CREATE, DROP...;
-3. it reads only v_sales_scoped (and its own WITH names), never another table,
-   view or schema such as pg_catalog or information_schema;
+3. it reads v_sales_scoped, and only v_sales_scoped (and its own WITH names),
+   never another table, view or schema such as pg_catalog or information_schema;
 4. every function is on the ALLOWED_FUNCTIONS list, so pg_sleep, set_config,
    pg_read_file, dblink, generate_series and the like are refused;
 5. it returns at most MAX_ROWS rows: LIMIT 200 is added when there is no LIMIT,
@@ -192,6 +192,15 @@ def _check_functions(tree: exp.Query) -> None:
             )
 
 
+def _check_reads_the_view(tree: exp.Query) -> None:
+    """The query must read v_sales_scoped; SELECT 1 for a greeting shows no data."""
+    if not any(t.name.lower() in ALLOWED_RELATIONS for t in tree.find_all(exp.Table)):
+        raise SqlValidationError(
+            "The query must read from v_sales_scoped. If the user is not asking "
+            "about sales data, answer them without running a query."
+        )
+
+
 def _apply_limit(tree: exp.Query) -> tuple[exp.Query, bool]:
     """LIMIT 200 if there is none, or if the LIMIT is not a number up to 200."""
     limit = tree.args.get("limit")
@@ -209,5 +218,6 @@ def validate_sql(sql: str) -> ValidatedSql:
     _check_nothing_writes(tree)
     _check_relations(tree)
     _check_functions(tree)
+    _check_reads_the_view(tree)
     tree, limit_added = _apply_limit(tree)
     return ValidatedSql(sql=tree.sql(dialect="postgres"), limit_added=limit_added)

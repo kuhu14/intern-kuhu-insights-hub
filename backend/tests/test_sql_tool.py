@@ -155,7 +155,7 @@ def test_chat_model_corrects_its_query_and_answers(
 
     first, second = tool_results(fake_llm.calls[-1])
     assert "regionn" in first["error"] and first["tries_left"] == 2
-    assert second["rows"] == [["West", 12445272.73]]
+    assert second["rows"] == [["West", "1,24,45,272.73"]]  # as text, to copy
     assert [data["ok"] for name, data in events if name == "tool"] == [False, True]
     assert reply_text(events) == "West leads."
     assert events[-1][1]["llm_calls"] == 3

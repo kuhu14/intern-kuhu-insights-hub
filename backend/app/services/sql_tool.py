@@ -20,6 +20,7 @@ customer data.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -41,6 +42,14 @@ GIVE_UP_REPLY = (
     "Sorry, I could not get that from the sales data. "
     "Please try asking in a different way."
 )
+
+# A two-column result gets a chart when it has this many rows.
+CHART_MIN_ROWS = 2
+CHART_MAX_LINE_POINTS = 60
+CHART_MAX_BARS = 25
+# Values that mark the first column as time: 2026-04, 2026-04-01, 2026-Q1, 2026.
+TIME_VALUE = re.compile(r"^\d{4}(-(\d{2}|Q[1-4]|H[12]))?(-\d{2})?$")
+TIME_NAMES = ("month", "date", "day", "week", "quarter", "year", "period")
 
 # Sent to the model in Ollama's `tools` format.
 RUN_SQL_TOOL: dict[str, Any] = {
@@ -94,6 +103,75 @@ def json_value(value: Any) -> Any:
     if isinstance(value, date | datetime):
         return value.isoformat()
     return value
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def indian_digits(whole: int) -> str:
+    """1244527 -> "12,44,527": the last 3 digits, then groups of 2."""
+    digits = str(abs(whole))
+    head, tail = digits[:-3], digits[-3:]
+    groups = [head[max(i - 2, 0) : i] for i in range(len(head), 0, -2)][::-1]
+    return ("-" if whole < 0 else "") + ",".join([*groups, tail] if head else [tail])
+
+
+def text_for_model(value: Any) -> Any:
+    """A number as the model should quote it: 464383.64 -> "4,64,383.64".
+
+    Indian digit grouping, the same as the dashboard and the result table. The
+    model copies text far more reliably than it formats numbers itself
+    (llama3.1:8b turned 464383.64 into "46,38,383.64").
+    """
+    if isinstance(value, float):
+        whole, fraction = f"{abs(value):.2f}".split(".")
+        sign = "-" if value < 0 and float(f"{abs(value):.2f}") else ""
+        return f"{sign}{indian_digits(int(whole))}.{fraction}"
+    if _is_number(value):
+        return indian_digits(value)
+    return value
+
+
+def chart_for(result: SqlResult) -> dict[str, str] | None:
+    """How to chart a result, or None if a chart would not help.
+
+    Only two columns, a label and a number, get a chart: a line when the
+    labels are months, dates or years (a trend), bars when they are names
+    (a comparison). Anything else is shown as a table only.
+    """
+    if len(result.columns) != 2:
+        return None
+    labels = [row[0] for row in result.rows]
+    values = [row[1] for row in result.rows]
+    if len(labels) < CHART_MIN_ROWS or not all(map(_is_number, values)):
+        return None
+    if any(
+        label is None or _is_number(label) and not 1900 < label < 2100
+        for label in labels
+    ):
+        return None
+    over_time = all(TIME_VALUE.match(str(label)) for label in labels) or any(
+        name in result.columns[0].lower() for name in TIME_NAMES
+    )
+    if over_time and len(labels) <= CHART_MAX_LINE_POINTS:
+        return {"kind": "line", "x": result.columns[0], "y": result.columns[1]}
+    if not over_time and len(labels) <= CHART_MAX_BARS:
+        return {"kind": "bar", "x": result.columns[0], "y": result.columns[1]}
+    return None
+
+
+def answer_data(result: SqlResult) -> dict[str, Any]:
+    """What the user sees next to the answer: the SQL, the table and a chart."""
+    return {
+        "sql": result.sql,
+        "columns": result.columns,
+        "rows": result.rows,
+        "row_count": result.row_count,
+        "duration_ms": result.duration_ms,
+        "truncated": result.truncated,
+        "chart": chart_for(result),
+    }
 
 
 def run_sql(sql: str, scope: DataScope, engine: Engine) -> SqlResult:
@@ -191,7 +269,9 @@ class SqlTool:
 
     @staticmethod
     def _for_model(result: SqlResult) -> dict[str, Any]:
-        shown = result.rows[:ROWS_FOR_MODEL]
+        shown = [
+            [text_for_model(v) for v in row] for row in result.rows[:ROWS_FOR_MODEL]
+        ]
         for_model: dict[str, Any] = {
             "columns": result.columns,
             "rows": shown,

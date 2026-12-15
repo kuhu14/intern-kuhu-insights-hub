@@ -29,7 +29,7 @@ from app.llm.client import ToolCall
 from app.schemas.enums import Region
 from app.schemas.sales import SalesSummaryParams
 from app.services.sales_service import SalesService
-from app.services.sql_tool import SqlResult, SqlTool
+from app.services.sql_tool import RUN_SQL_TOOL, SqlResult, SqlTool
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +73,9 @@ GET_TOTAL_SALES_TOOL: dict[str, Any] = {
         },
     },
 }
-CHAT_TOOLS = [GET_TOTAL_SALES_TOOL]
+# Week 9: the model writes SQL. get_total_sales stays for Week 8's tests and
+# can be offered again by adding it here.
+CHAT_TOOLS = [RUN_SQL_TOOL]
 
 
 @dataclass(frozen=True)
