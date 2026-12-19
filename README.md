@@ -242,7 +242,7 @@ Schema diagram: [`docs/erd.md`](docs/erd.md).
 
 ```powershell
 pip install -r requirements.txt
-python -m alembic upgrade head      # 0001 tables ... 0006 view v_sales_scoped, 0007 role readonly_app, 0008 chat_log
+python -m alembic upgrade head      # 0001 tables ... 0006 view v_sales_scoped, 0007 role readonly_app, 0008 chat_log, 0009 doc_chunks
 python scripts/seed_db.py           # masters from Excel, sales from clean CSV; safe to re-run
 python scripts/seed_users.py        # Week 7 users (Argon2id hashes) and role_permissions; safe to re-run
 python scripts/set_readonly_password.py  # Week 9: readonly_app gets READONLY_APP_PASSWORD from .env
@@ -279,7 +279,7 @@ $env:REPOSITORY = "postgres"; python -m pytest    # postgres mode
 ### Migrations
 
 ```powershell
-python -m alembic current           # 0008 (head)
+python -m alembic current           # 0009 (head)
 python -m alembic downgrade base    # drop everything
 python -m alembic upgrade head      # rebuild
 ```
@@ -294,6 +294,7 @@ python -m alembic upgrade head      # rebuild
 | `0006` (`v_sales_scoped`) | View for the SQL assistant, filtered by `app.region_scope`/`brand_scope`   |
 | `0007` (`readonly_app`)   | Role for the SQL tool: SELECT on `v_sales_scoped` only, 5 s timeout        |
 | `0008` (`chat_log`)       | One row per chat answer, with the user's thumbs up or down (Week 9)        |
+| `0009` (`doc_chunks`)     | Document chunks with a pgvector embedding and a cosine index (Week 10)     |
 
 Index evidence (EXPLAIN ANALYZE before/after): [`docs/week04-explain.md`](docs/week04-explain.md).
 View checks: [`docs/week04-view-checks.sql`](docs/week04-view-checks.sql).
@@ -625,6 +626,68 @@ Tests use a fake model, so they need no Ollama; the SQL tests need `readonly_app
 ```powershell
 python -m pytest tests/test_scoped_view.py tests/test_readonly_role.py tests/test_sql_validator.py tests/test_sql_tool.py tests/test_answer_flow.py tests/test_guardrails.py tests/test_eval_grading.py tests/test_chat_log.py tests/test_llm_client.py -q
 ```
+
+## Documents and citations (Week 10)
+
+The chat will also answer policy and product questions from five documents, with
+citations. The documents are cut into chunks, each chunk gets an embedding (a
+list of 384 numbers that stands for its meaning), and the chunks closest to a
+question are found with pgvector.
+
+### Set up pgvector (once)
+
+Postgres here is the native Windows install, so pgvector is added to it
+(with Docker, use the `pgvector/pgvector:pg16` image instead). pgvector has no
+Windows download of its own; this uses the conda-forge build for PostgreSQL 16.
+
+```powershell
+# 1. Download and unpack pgvector 0.8.6 (any PowerShell window)
+$D = "$env:USERPROFILE\Downloads\pgvector-0.8.6"
+New-Item -ItemType Directory -Force $D | Out-Null
+Invoke-WebRequest "https://conda.anaconda.org/conda-forge/win-64/pgvector-0.8.6-h2466b09_0.conda" -OutFile "$D\pgvector.zip"
+(Get-FileHash "$D\pgvector.zip").Hash   # 5730998991A2B7349C4253ED7881F339BD43D005949B655EDC616CCA8CAF21DD
+Expand-Archive "$D\pgvector.zip" "$D\conda" -Force
+tar.exe -xf (Get-ChildItem "$D\conda\pkg-*.tar.zst").FullName -C $D
+
+# 2. Copy it into PostgreSQL 16 (PowerShell "Run as administrator")
+Copy-Item "$D\Library\lib\vector.dll" "C:\Program Files\PostgreSQL\16\lib\"
+Copy-Item "$D\Library\share\extension\vector*" "C:\Program Files\PostgreSQL\16\share\extension\"
+
+# 3. Create the extension in the app's database, as the postgres superuser
+& "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -d insights_hub -c "CREATE EXTENSION IF NOT EXISTS vector;"
+```
+
+pgvector is not a "trusted" extension, so step 3 needs the `postgres` superuser;
+the app's own login cannot create it. Then, from `backend/`:
+
+```powershell
+python -m alembic upgrade head      # 0009 doc_chunks
+python -m pytest tests/test_doc_chunks_table.py -q
+```
+
+If the extension is missing, migration 0009 stops with a message saying so and
+changes nothing.
+
+### The doc_chunks table (migration 0009)
+
+| Column         | What it holds                                                                       |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `chunk_id`     | Row id                                                                              |
+| `strategy`     | `heading` (one chunk per section) or `fixed` (300 tokens), for Week 10's experiment |
+| `doc_name`     | The document the chunk comes from                                                   |
+| `heading`      | The section heading; with `doc_name`, the citation `[document, heading]`            |
+| `chunk_index`  | 0, or 0, 1, 2... when a long section is split                                       |
+| `text`         | The chunk's text                                                                    |
+| `token_count`  | Its size in tokens                                                                  |
+| `embedding`    | `vector(384)`, never NULL                                                           |
+| `content_hash` | Hash of the text, so re-running ingestion skips unchanged chunks                    |
+
+- One row per `(strategy, doc_name, heading, chunk_index)`: re-running ingestion
+  updates rows instead of adding duplicates.
+- Index `ix_doc_chunks_embedding`: HNSW with `vector_cosine_ops`, for
+  "nearest by cosine distance" (`embedding <=> query`).
+- `readonly_app` cannot read `doc_chunks`: the SQL the model writes never sees
+  the documents table.
 
 ## Branch Rules
 
