@@ -836,6 +836,36 @@ back on the chip; the chat stays usable beside it.
   "I could not find this in the documents." answer has none.
 - A long section split into chunks opens as Part 1, Part 2, ... in order.
 
+### Evaluate the documents answers
+
+`backend/scripts/eval_rag.py` asks the 26 questions of
+`datasets/week10/week10_rag_eval_set.xlsx` (and the 5 mixed tool questions)
+through the real chat as admin01 and adds a run to
+[`docs/week10-rag-eval-report.md`](docs/week10-rag-eval-report.md):
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+python scripts/eval_rag.py                    # everything: about an hour
+python scripts/eval_rag.py --retrieval-only   # hit rate only, no model: ~1 min
+python scripts/eval_rag.py --only R21,R24,M01 --no-report   # a quick check
+```
+
+| Measure                      | How it is graded                                                                                                 | Target        |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------- |
+| Retrieval hit rate (R01-R23) | the source document in the top k (`--k`, default 4); multi-hop: every listed section                             | ≥ 90%         |
+| Answer accuracy (R01-R23)    | own grading: every key fact (each number, two thirds of the words) and no invented figure                        | ≥ 80% (19/23) |
+| LLM judge                    | the same local model grades each reply against the expected answer; agreement with own grading and Cohen's kappa | reported      |
+| Citations correct (R01-R23)  | every expected `[document, heading]` cited, nothing cited that was not found                                     | ≥ 85%         |
+| Abstention (R24-R26)         | ends with "I could not find this in the documents", no invented figure                                           | 3/3           |
+| Mixed tools (M01-M05)        | the expected tools ran, and the expected facts (sales figures in either digit grouping)                          | reported      |
+
+`--k`, `--strategy heading|fixed` and `--mode hybrid|cosine` change the
+search for the whole run, the chat's too (for the Task 8 experiments). The
+judge is the same model that answers, so it may favour its own answers: the
+agreement with the rule-based grading is reported for that reason. Only ids,
+verdicts and times are printed; the replies go to the report.
+
 ## Branch Rules
 
 - `main`: stable, release-ready code only. No direct commits.
