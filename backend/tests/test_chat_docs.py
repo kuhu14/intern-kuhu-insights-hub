@@ -17,7 +17,8 @@ from app.main import app
 from app.rag.embeddings import EmbeddingError
 from app.rag.search import DocHit
 from app.services.chat_service import MAX_TOOL_ROUNDS, SYSTEM_PROMPT
-from app.services.doc_tool import MAX_QUERY_CHARS, UNAVAILABLE_REPLY
+from app.services.doc_answer import NOT_FOUND
+from app.services.doc_tool import ANSWER_RULES, MAX_QUERY_CHARS, UNAVAILABLE_REPLY
 from tests.test_chat import FakeLLM, chat_as, names, reply_text, tool_results
 
 MIXED = (
@@ -67,7 +68,7 @@ def test_the_prompt_says_which_tool_is_for_what():
     system = load_system_prompt(
         SYSTEM_PROMPT, schema="", full_name="A", role="r", scope="s"
     )
-    assert SYSTEM_PROMPT == "chat_system_v9"
+    assert SYSTEM_PROMPT == "chat_system_v10"
     assert (
         "Use run_sql for numbers in the sales data, use search_docs for policy and "
         "product questions, and use both when a question needs both" in system
@@ -173,7 +174,8 @@ def test_no_passages_found_is_told_to_the_model(
     events = chat_as(client, auth_headers, "admin01", ask("What is the leave policy?"))
     assert tool_results(fake_llm.calls[1])[0] == {
         "passages": [],
-        "note": "No passages were found.",
+        "note": "No passages were found. Say exactly: I could not find this in "
+        "the documents.",
     }
     assert dict(events)["doc_result"]["hits"] == []
     assert reply_text(events) == "I could not find this in the documents."
@@ -286,3 +288,109 @@ def test_the_same_query_as_the_question_is_searched_once(
     fake_llm.rounds = [search("damage claim window?"), ANSWER]
     chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
     assert doc_search.queries == ["damage claim window?"]
+
+
+# Week 10, Task 5: the answer rules.
+
+
+def test_the_prompt_has_the_answer_rules():
+    system = load_system_prompt(
+        SYSTEM_PROMPT, schema="", full_name="A", role="r", scope="s"
+    )
+    assert "Use only the text of the passages" in system
+    assert "give every reason or rule in the passages that applies" in system
+    assert "Cite only passages you were given" in system
+    assert "answer exactly: I could not find this in the documents." in system
+    # No evaluation answer as an example (R22's amount is Rs 1,50,000).
+    assert "1,50,000" not in system
+
+
+def test_the_rules_go_to_the_model_with_the_passages(
+    client, auth_headers, fake_llm, doc_search
+):
+    doc_search.hits = [DAMAGE]
+    fake_llm.rounds = [search("damage claim window"), ANSWER]
+    chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
+    result = tool_results(fake_llm.calls[1])[0]
+    assert result["rules"] == ANSWER_RULES
+    assert "[document, heading]" in ANSWER_RULES and NOT_FOUND in ANSWER_RULES
+    assert "give every reason" in ANSWER_RULES
+
+
+def test_a_cited_answer_is_sent_as_written(client, auth_headers, fake_llm, doc_search):
+    doc_search.hits = [DAMAGE, APPROVAL]
+    fake_llm.rounds = [search("damage claim window"), ANSWER]
+    events = chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
+    assert reply_text(events) == "".join(ANSWER)
+
+
+def test_an_answer_without_a_citation_gets_its_source(
+    client, auth_headers, fake_llm, doc_search
+):
+    doc_search.hits = [APPROVAL, DAMAGE]
+    fake_llm.rounds = [
+        search("damage claim window"),
+        ("Damaged goods must be reported within 7 calendar days of delivery.",),
+    ]
+    events = chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
+    assert reply_text(events).endswith(
+        "\n\nSources: [returns_and_claims_policy, Damage in transit]"
+    )
+
+
+def test_not_found_in_other_words_ends_with_the_exact_sentence(
+    client, auth_headers, fake_llm, doc_search
+):
+    doc_search.hits = [DAMAGE, APPROVAL]
+    fake_llm.rounds = [
+        search("maternity leave"),
+        ("The documents do not mention maternity leave.",),
+    ]
+    events = chat_as(client, auth_headers, "admin01", ask("Maternity leave policy?"))
+    assert reply_text(events).endswith(f"\n\n{NOT_FOUND}")
+
+
+def test_the_mixed_answer_gets_the_policy_source(
+    client, auth_headers, fake_llm, doc_search, readonly_db_engine
+):
+    doc_search.hits = [APPROVAL, DAMAGE]
+    fake_llm.rounds = [
+        [
+            ToolCall(name="run_sql", arguments={"sql": REGION_SQL}),
+            *search("damage claim window"),
+        ],
+        (
+            "West had the highest net sales in FY 2025-26 at ₹1,24,45,272.73. "
+            "Transit damage must be reported within 7 calendar days of delivery.",
+        ),
+    ]
+    events = chat_as(client, auth_headers, "admin01", ask(MIXED))
+    text = reply_text(events)
+    assert "West" in text
+    assert text.endswith("Sources: [returns_and_claims_policy, Damage in transit]")
+
+
+def test_a_made_up_citation_gets_a_note(client, auth_headers, fake_llm, doc_search):
+    doc_search.hits = [DAMAGE]
+    fake_llm.rounds = [
+        search("damage claim window"),
+        (
+            "7 calendar days [returns_and_claims_policy, Damage in transit]; "
+            "interest is 2% [distributor_trade_policy, Late payment].",
+        ),
+    ]
+    events = chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
+    assert reply_text(events).endswith(
+        "Note: no passage that was found matches "
+        "[distributor_trade_policy, Late payment]."
+    )
+
+
+def test_sales_only_answers_are_not_checked(client, auth_headers, fake_llm):
+    fake_llm.rounds = [
+        [ToolCall(name="run_sql", arguments={"sql": REGION_SQL})],
+        ("The documents do not mention this; West led.",),
+    ]
+    events = chat_as(client, auth_headers, "admin01", ask("Top region?"))
+    assert NOT_FOUND not in reply_text(events)
+    assert "doc_result" not in names(events)

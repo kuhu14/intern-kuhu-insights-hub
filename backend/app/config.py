@@ -79,7 +79,8 @@ class Settings(BaseSettings):
         "snowflake-arctic-embed:33m", validation_alias="EMBED_MODEL"
     )
     docs_dir: Path = Field(
-        REPO_ROOT / "datasets" / "week10" / "docs", validation_alias="DOCS_DIR"
+        REPO_ROOT / "datasets" / "week10" / "week10_documents",
+        validation_alias="DOCS_DIR",
     )
     # How many passages the chat's search_docs gets (Task 8 tries 2, 4 and 8).
     rag_top_k: int = Field(4, ge=1, le=10, validation_alias="RAG_TOP_K")

@@ -5,7 +5,7 @@
     python scripts/ingest_docs.py --dry-run           # show the chunks, store nothing
     python scripts/ingest_docs.py --docs-dir PATH     # another folder of .md files
 
-Documents: every .md file in datasets/week10/docs (DOCS_DIR in .env). Each
+Documents: every .md file in datasets/week10/week10_documents (DOCS_DIR in .env). Each
 "## " section is one chunk; a section of more than about 300 tokens is split.
 Chunks keep their document (the file name without .md) and heading.
 

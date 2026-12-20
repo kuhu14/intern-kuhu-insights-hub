@@ -4,7 +4,8 @@ The model calls search_docs(query) for questions about policies and products
 (orders, credit, returns and claims, schemes, MRP, shelf life, field rules).
 The app runs app/rag/search.py's search_docs with k = RAG_TOP_K (default 4)
 and gives the model each passage's text with its citation, [document,
-heading], to answer from.
+heading], to answer from, with the answer rules (ANSWER_RULES) next to them.
+After the answer, app/services/doc_answer.py checks the rules were kept.
 
 The app also searches with the user's own question and fuses the two lists
 (merge_hits): the model sometimes rewords a question into a query that misses
@@ -33,6 +34,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.rag.embeddings import EmbeddingError
 from app.rag.search import DocHit, merge_hits
+from app.services.doc_answer import NOT_FOUND
 
 logger = logging.getLogger(__name__)
 
@@ -91,10 +93,27 @@ def _query(arguments: dict[str, Any]) -> str:
     return " ".join(value.split())[:MAX_QUERY_CHARS]
 
 
+# Sent with the passages: the answer rules again, next to the text they are
+# about (Week 10, Task 5). A small model follows them better there than only
+# at the top of a long system prompt.
+ANSWER_RULES = (
+    "Answer only from these passages. After each fact, cite its passage as "
+    "[document, heading], copied from its citation. Check every passage and "
+    "give every reason or rule that applies to the question: compare each "
+    "amount and number of days in the question with the limits in the "
+    "passages. If the passages do not answer the question, say exactly: "
+    f"{NOT_FOUND}"
+)
+NO_PASSAGES = f"No passages were found. Say exactly: {NOT_FOUND}"
+
+
 def passages_for_model(hits: list[DocHit]) -> dict[str, Any]:
     if not hits:
-        return {"passages": [], "note": "No passages were found."}
-    return {"passages": [{"citation": hit.citation, "text": hit.text} for hit in hits]}
+        return {"passages": [], "note": NO_PASSAGES}
+    return {
+        "passages": [{"citation": hit.citation, "text": hit.text} for hit in hits],
+        "rules": ANSWER_RULES,
+    }
 
 
 def run_search_docs(

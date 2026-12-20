@@ -537,7 +537,7 @@ explained answer all fit. That uses about 0.25 GB more memory.
 1. **Guardrails** (`app/services/guardrails.py`) run before the model. A request to
    change or delete data, for passwords, for a forecast, or for data the set does
    not have gets a fixed reply: no model call and no SQL.
-2. **The model** gets the system prompt `app/llm/prompts/chat_system_v9.md` (v1 to v9
+2. **The model** gets the system prompt `app/llm/prompts/chat_system_v10.md` (v1 to v10
    are kept), the schema notes from Part 1 of
    [`docs/schema_for_llm.md`](docs/schema_for_llm.md), and two tools:
    `run_sql(sql)` and, since Week 10, `search_docs(query)` (see
@@ -693,7 +693,7 @@ changes nothing.
 
 ### Ingest the documents
 
-The five documents are in `datasets/week10/docs/` (fictional training
+The five documents are in `datasets/week10/week10_documents/` (fictional training
 documents). Embeddings come from a small local model in Ollama,
 `snowflake-arctic-embed:33m`: the sentence-transformers model
 Snowflake/snowflake-arctic-embed-s, 384 numbers per text. Another model is set
@@ -750,7 +750,7 @@ chat decides that from the text it gets back.
 ### Ask about the documents
 
 `search_docs` is the chat's second tool (`app/services/doc_tool.py`). The system
-prompt (`chat_system_v9`) says: use `run_sql` for numbers in the sales data, use
+prompt (`chat_system_v10`) says: use `run_sql` for numbers in the sales data, use
 `search_docs` for policy and product questions, and use both when a question
 needs both.
 
@@ -777,6 +777,38 @@ sales reps are no longer refused, since the documents cover them. A forecast
 must mention sales (units, revenue...): "What will happen if an invoice is 50
 days overdue?" is a policy question. Profit, margin, cost and market share are
 in neither the data nor the documents, so they still get a fixed reply.
+
+#### Answer rules (Week 10, Task 5)
+
+For a policy or product question the model must:
+
+1. use only the text of the passages found, never memory or general knowledge;
+2. cite each fact as `[document, heading]`, such as
+   `[returns_and_claims_policy, Damage in transit]`, also in an answer that has
+   a sales part;
+3. give every reason or rule that applies (an order can be refused for more
+   than one reason), comparing the amounts and days in the question with the
+   limits in the passages;
+4. if nothing answers the question, say exactly
+   "I could not find this in the documents." and not guess.
+
+These rules are in the system prompt (`chat_system_v10`), and again next to
+the passages in every `search_docs` result, where a small model follows them
+better. After the answer, `app/services/doc_answer.py` checks them and may add
+one line at the end (the answer is streamed, so nothing sent is taken back):
+
+| The answer...                                         | Line added                                          |
+| ----------------------------------------------------- | --------------------------------------------------- |
+| cites a passage found, or says the exact sentence     | nothing                                             |
+| says "not found" in its own words and cites nothing   | `I could not find this in the documents.`           |
+| cites nothing                                         | `Sources: [document, heading]` of the passages used |
+| cites something that is not one of the passages found | `Note: no passage that was found matches [...]`     |
+
+"The passages used" are those sharing the most words and numbers with the
+answer (`Rs 1,50,000` and `150000` match). There is no score cut-off for
+"nothing relevant": the cosine score does not separate the two (an in-scope
+field-app question scored 0.553, "Who is the CEO of Emami?" 0.604), so the
+model reads the passages and decides.
 
 ## Branch Rules
 

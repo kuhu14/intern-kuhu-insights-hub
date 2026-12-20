@@ -42,6 +42,12 @@ search_docs (Week 10) returns passages, not an answer, so the model is called
 again to answer from them. A question that needs both tools (a sales figure
 and a policy) uses one more round: MAX_TOOL_ROUNDS = 5.
 
+Answer rules for the documents (Week 10, Task 5): after an answer written
+from search_docs passages, doc_answer.check_doc_answer may add one line: the
+exact "I could not find this in the documents." when the model said so in
+other words, "Sources: [document, heading]" when it cited nothing, or a note
+when a citation matches no passage found.
+
 Guardrails (Week 9): before any model call, the newest question is checked by
 guardrails.check_question. A request to change data, for credentials, for a
 forecast or for data that does not exist gets a fixed reply: no model call and
@@ -71,6 +77,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.llm.client import LLMClient, LLMError
 from app.llm.prompt_files import load_schema_notes, load_system_prompt
+from app.rag.search import DocHit
 from app.repositories.chat_log_repository import (
     ChatLogEntry,
     ChatLogRepository,
@@ -79,6 +86,7 @@ from app.repositories.chat_log_repository import (
 from app.repositories.user_repository import UserRecord
 from app.schemas.chat import ChatMessage
 from app.services.chat_tools import CHAT_TOOLS, ChatTools
+from app.services.doc_answer import check_doc_answer
 from app.services.doc_tool import doc_result_data
 from app.services.guardrails import (
     CHANGE_CORRECTION,
@@ -89,7 +97,7 @@ from app.services.sql_tool import SqlResult, answer_data
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v9"
+SYSTEM_PROMPT = "chat_system_v10"
 # run_sql: first try + 2 self-corrections, search_docs: 1, then the answer
 MAX_TOOL_ROUNDS = 5
 
@@ -222,6 +230,9 @@ class ChatService:
         written: list[str] = []  # the model's reply so far
         answer: list[str] = []  # everything the user was sent, for chat_log
         last_sql: SqlResult | None = None  # the last query that ran
+        doc_hits: list[DocHit] = []  # every passage search_docs found
+        searched = False  # search_docs ran this turn
+        fixed_reply = False  # the app wrote the answer, not the model
         for round_no in range(1, MAX_TOOL_ROUNDS + 1):
             last_round = round_no == MAX_TOOL_ROUNDS
             chunks = self._llm.stream_chat(
@@ -296,6 +307,8 @@ class ChatService:
                     last_sql = outcome.sql_result
                     yield sse("sql_result", answer_data(outcome.sql_result))
                 if outcome.doc_hits is not None:
+                    searched = True
+                    doc_hits.extend(outcome.doc_hits)
                     yield sse(
                         "doc_result",
                         doc_result_data(outcome.doc_query or "", outcome.doc_hits),
@@ -313,7 +326,18 @@ class ChatService:
                 text = f"\n{text}" if result.content else text
                 answer.append(text)
                 yield sse("token", {"text": text})
+                fixed_reply = True
                 break
+
+        if searched and not fixed_reply:
+            # The answer rules for the documents (Task 5): add the exact
+            # "could not find" sentence, the sources, or a note on a citation
+            # that matches no passage.
+            extra = check_doc_answer("".join(written), doc_hits)
+            if extra:
+                logger.info("chat_doc_check user_id=%d added", self._user.user_id)
+                answer.append(extra)
+                yield sse("token", {"text": extra})
 
         if claims_a_change("".join(written)):
             logger.info("chat_guard user_id=%d kind=claimed_change", self._user.user_id)
