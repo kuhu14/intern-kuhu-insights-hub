@@ -19,6 +19,9 @@ A tool never raises. An empty query goes back to the model as an error, so it
 can try again. If the documents cannot be searched (Ollama or Postgres down),
 the user gets a fixed apology instead of an answer the model made up.
 
+A passage that looks like prompt injection (app/rag/injection.py) is
+dropped before the model or the user sees it (Week 10, Task 9).
+
 Only counts and times are logged, never the query or the passages.
 """
 
@@ -34,6 +37,7 @@ from typing import Any
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.rag.embeddings import EmbeddingError
+from app.rag.injection import injection_signs
 from app.rag.search import DocHit, merge_hits
 from app.services.doc_answer import NOT_FOUND
 
@@ -198,6 +202,11 @@ def run_search_docs(
             reply=UNAVAILABLE_REPLY,
         )
     hits = merge_hits(results, k=max(len(r) for r in results))
+    # Task 9: a passage that gives the assistant orders never reaches it.
+    dropped = [hit for hit in hits if injection_signs(hit.text)]
+    if dropped:
+        hits = [hit for hit in hits if hit not in dropped]
+        logger.warning("doc_search dropped=%d reason=injection", len(dropped))
     logger.info(
         "doc_search status=ok hits=%d duration_ms=%.0f",
         len(hits),
