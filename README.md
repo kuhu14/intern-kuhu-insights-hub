@@ -722,10 +722,18 @@ python scripts/ingest_docs.py                # again: unchanged 42, still 42 row
 ### Search the documents
 
 `search_docs(query, k=4)` in `backend/app/rag/search.py` embeds the question
-with the same model and returns the `k` nearest chunks by cosine similarity,
-closest first. Each hit has `text`, `document`, `heading`, `score`
-(1 - cosine distance: 1.0 is the same meaning, 0 unrelated) and
-`citation` (`[document, heading]`). `k` is 1 to 10.
+with the same model and returns the best `k` chunks, best first. Each hit has
+`text`, `document`, `heading`, `score` (the cosine similarity, 1 - cosine
+distance: 1.0 is the same meaning, 0 unrelated) and `citation`
+(`[document, heading]`). `k` is 1 to 10.
+
+- `mode="hybrid"` (default): the chunks nearest by cosine similarity and the
+  chunks matching the question's words (Postgres full-text search) are fused
+  by reciprocal rank fusion. The small embedding model alone ranked
+  `Credit terms` 6th for "Why can a distributor not place an order?"; the
+  word "overdue" brings it into the top 4. On 17 test questions every expected
+  section was in the top 4 for 14 with cosine and 16 with hybrid.
+- `mode="cosine"`: cosine similarity only (`--mode cosine` in the script).
 
 ```powershell
 cd backend
@@ -747,7 +755,9 @@ prompt (`chat_system_v9`) says: use `run_sql` for numbers in the sales data, use
 needs both.
 
 - The model passes a query; the app runs `search_docs(query, k=RAG_TOP_K)`
-  (default 4) and gives the model each passage's text and citation
+  (default 4), and again with the user's own question, and fuses the two
+  lists: the model sometimes rewords a question into a query that misses a
+  section. The model gets each passage's text and citation
   `[document, heading]`. The model answers only from those passages, cites them,
   and says "I could not find this in the documents" when they do not say.
 - A `doc_result` event carries every passage found (`chunk_id`, `document`,

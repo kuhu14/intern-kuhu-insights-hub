@@ -281,7 +281,7 @@ class ChatService:
             replies: list[str | None] = []
             for call in result.tool_calls:
                 tool_calls += 1
-                outcome = self._tools.run(call)
+                outcome = self._tools.run(call, question=history[-1].content)
                 replies.append(outcome.reply)
                 yield sse(
                     "tool",

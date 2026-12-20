@@ -10,6 +10,7 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy.exc import OperationalError
 
+from app.dependencies import get_doc_searcher
 from app.llm.client import ToolCall, get_llm_client
 from app.llm.prompt_files import load_system_prompt
 from app.main import app
@@ -85,7 +86,11 @@ def test_a_policy_question_searches_and_the_model_answers_from_the_passages(
     )
 
     assert names(events) == ["tool", "doc_result", "token", "token", "done"]
-    assert doc_search.queries == ["damage claim window"]
+    # The model's query, then the user's own question.
+    assert doc_search.queries == [
+        "damage claim window",
+        "What is the damage claim window?",
+    ]
     tool = events[0][1]
     assert tool["name"] == "search_docs" and tool["ok"] is True
     assert tool["label"] == "search_docs(query=damage claim window)"
@@ -181,7 +186,8 @@ def test_an_empty_query_goes_back_to_the_model_to_try_again(
     fake_llm.rounds = [search("  "), search("damage claim window"), ANSWER]
     events = chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
     assert "query is empty" in tool_results(fake_llm.calls[1])[0]["error"]
-    assert doc_search.queries == ["damage claim window"]  # the empty one never ran
+    # The empty one never ran.
+    assert doc_search.queries == ["damage claim window", "Damage claim window?"]
     assert [d["ok"] for n, d in events if n == "tool"] == [False, True]
     assert names(events).count("doc_result") == 1
 
@@ -213,7 +219,7 @@ def test_a_differently_named_or_long_query_still_works(
         ANSWER,
     ]
     chat_as(client, auth_headers, "admin01", ask("Claims?"))
-    assert len(doc_search.queries) == 1
+    assert len(doc_search.queries) == 2
     assert doc_search.queries[0].startswith("claims claims")
     assert len(doc_search.queries[0]) <= MAX_QUERY_CHARS
 
@@ -244,3 +250,39 @@ def test_the_real_searcher_uses_rag_top_k(monkeypatch):
     monkeypatch.setattr(dependencies.settings, "rag_top_k", 8)
     assert dependencies.get_doc_searcher()("credit terms") == []
     assert calls == [("credit terms", 8)]
+
+
+def test_the_users_question_is_searched_too_and_the_lists_are_merged(
+    client, auth_headers, fake_llm, doc_search
+):
+    order = DocHit(
+        5, "distributor_trade_policy", "Order placement", 0, "Min Rs 50,000.", 0.69
+    )
+    credit = DocHit(
+        6, "distributor_trade_policy", "Credit terms", 0, "45 days overdue.", 0.64
+    )
+    claims = DocHit(
+        9, "scheme_calendar_fy2026_27", "Scheme claims", 0, "Late claims.", 0.55
+    )
+    results = {
+        "overdue order": [claims, credit],
+        "Why was my order refused?": [order, credit],
+    }
+    app.dependency_overrides[get_doc_searcher] = lambda: lambda q: results[q]
+    fake_llm.rounds = [search("overdue order"), ANSWER]
+    events = chat_as(client, auth_headers, "admin01", ask("Why was my order refused?"))
+    headings = [h["heading"] for h in dict(events)["doc_result"]["hits"]]
+    assert headings == ["Credit terms", "Order placement"]  # k = the longest list
+    passages = tool_results(fake_llm.calls[1])[0]["passages"]
+    assert [p["citation"] for p in passages] == [
+        "[distributor_trade_policy, Credit terms]",
+        "[distributor_trade_policy, Order placement]",
+    ]
+
+
+def test_the_same_query_as_the_question_is_searched_once(
+    client, auth_headers, fake_llm, doc_search
+):
+    fake_llm.rounds = [search("damage claim window?"), ANSWER]
+    chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
+    assert doc_search.queries == ["damage claim window?"]

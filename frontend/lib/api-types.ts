@@ -296,8 +296,9 @@ export interface paths {
      * Chat with the assistant (streamed as Server-Sent Events)
      * @description Send the conversation so far; the reply streams back token by token.
      *
-     *     The model may call run_sql, which sees only the user's own data. Each
-     *     answered question is recorded in chat_log; done carries its chat_id.
+     *     The model may call run_sql, which sees only the user's own data, and
+     *     search_docs, which finds passages in the policy and product documents.
+     *     Each answered question is recorded in chat_log; done carries its chat_id.
      */
     post: operations["chat_chat_post"];
     delete?: never;
@@ -1406,7 +1407,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description SSE events: token (a piece of the reply), tool (a tool was used) and sql_result (a query ran), then done (token counts, time and the chat_id to rate) or error */
+      /** @description SSE events: token (a piece of the reply), tool (a tool was used), sql_result (a query ran) and doc_result (documents were searched), then done (token counts, time and the chat_id to rate) or error */
       200: {
         headers: {
           [name: string]: unknown;

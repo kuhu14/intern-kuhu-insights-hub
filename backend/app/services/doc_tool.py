@@ -6,6 +6,11 @@ The app runs app/rag/search.py's search_docs with k = RAG_TOP_K (default 4)
 and gives the model each passage's text with its citation, [document,
 heading], to answer from.
 
+The app also searches with the user's own question and fuses the two lists
+(merge_hits): the model sometimes rewords a question into a query that misses
+a section ("Why an overdue invoice order is not accepted" missed Order
+placement, which the user's question finds).
+
 The documents are the same for every user, so there is no scope here: they
 hold no sales figures. The SQL tool keeps all sales data scoped.
 
@@ -27,7 +32,7 @@ from typing import Any
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.rag.embeddings import EmbeddingError
-from app.rag.search import DocHit
+from app.rag.search import DocHit, merge_hits
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +97,10 @@ def passages_for_model(hits: list[DocHit]) -> dict[str, Any]:
     return {"passages": [{"citation": hit.citation, "text": hit.text} for hit in hits]}
 
 
-def run_search_docs(arguments: dict[str, Any], searcher: DocSearcher) -> DocOutcome:
+def run_search_docs(
+    arguments: dict[str, Any], searcher: DocSearcher, question: str | None = None
+) -> DocOutcome:
+    """Search with the model's query, and with the user's question if given."""
     query = _query(arguments)
     if not query:
         return DocOutcome(
@@ -105,7 +113,10 @@ def run_search_docs(arguments: dict[str, Any], searcher: DocSearcher) -> DocOutc
         )
     started = perf_counter()
     try:
-        hits = searcher(query)
+        results = [searcher(query)]
+        asked = " ".join((question or "").split())[:MAX_QUERY_CHARS]
+        if asked and asked.lower() != query.lower():
+            results.append(searcher(asked))
     except (EmbeddingError, SQLAlchemyError) as error:
         logger.warning("doc_search status=error kind=%s", type(error).__name__)
         return DocOutcome(
@@ -114,6 +125,7 @@ def run_search_docs(arguments: dict[str, Any], searcher: DocSearcher) -> DocOutc
             ok=False,
             reply=UNAVAILABLE_REPLY,
         )
+    hits = merge_hits(results, k=max(len(r) for r in results))
     logger.info(
         "doc_search status=ok hits=%d duration_ms=%.0f",
         len(hits),

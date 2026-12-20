@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from app.rag.embeddings import EMBEDDING_DIM, to_pgvector
-from app.rag.search import MAX_K, DocHit, search_docs
+from app.rag.search import MAX_K, DocHit, merge_hits, search_docs
 
 
 def unit(*values: float) -> list[float]:
@@ -184,11 +184,72 @@ def test_the_script_prints_ranked_citations(three, monkeypatch, capsys):
     monkeypatch.setattr(
         script,
         "search_docs",
-        lambda q, k, strategy: search_docs(
-            q, k, embedder=fake, conn=three, strategy=strategy
+        lambda q, k, strategy, mode: search_docs(
+            q, k, embedder=fake, conn=three, strategy=strategy, mode=mode
         ),
     )
     assert script.main(["damage window", "--k", "2"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "1. 1.000  [returns_and_claims_policy, Damage in transit]"
     assert lines[2].startswith("2. 0.707  [returns_and_claims_policy, Settlement")
+
+
+# ---------- hybrid: meaning and keywords (Task 4) ----------
+
+
+def test_hybrid_finds_a_keyword_match_that_cosine_ranks_low(conn):
+    conn.execute(text("DELETE FROM doc_chunks"))
+    # Close in meaning to the question, but without its words.
+    for i in range(5):
+        store(conn, "d", f"Similar {i}", unit(1, 0.05 * i, 0))
+    # Far in meaning, but it has the word "overdue".
+    conn.execute(
+        INSERT,
+        {
+            "strategy": "heading",
+            "doc": "distributor_trade_policy",
+            "heading": "Credit terms",
+            "text": "An invoice more than 45 days overdue puts the account on credit hold.",
+            "embedding": to_pgvector(unit(0, 0, 1)),
+            "hash": "0" * 64,
+        },
+    )
+    fake = FakeEmbedder({"invoice overdue": unit(1, 0, 0)})
+    cosine = search_docs(
+        "invoice overdue", k=4, embedder=fake, conn=conn, mode="cosine"
+    )
+    hybrid = search_docs("invoice overdue", k=4, embedder=fake, conn=conn)
+    assert "Credit terms" not in [h.heading for h in cosine]
+    assert "Credit terms" in [h.heading for h in hybrid]
+    # The score is still the cosine similarity.
+    credit = next(h for h in hybrid if h.heading == "Credit terms")
+    assert credit.score == pytest.approx(0.0, abs=1e-6)
+
+
+def test_hybrid_and_cosine_agree_when_no_word_matches(three):
+    fake = FakeEmbedder({"zzz": unit(1, 0.1, 0)})
+    hybrid = search_docs("zzz", embedder=fake, conn=three)
+    cosine = search_docs("zzz", embedder=fake, conn=three, mode="cosine")
+    assert [h.chunk_id for h in hybrid] == [h.chunk_id for h in cosine]
+
+
+def test_an_unknown_mode_is_refused():
+    with pytest.raises(ValueError, match="mode"):
+        search_docs("q", mode="bm25", embedder=FakeEmbedder())
+
+
+def test_merge_hits_keeps_chunks_found_by_either_search():
+    def hit(cid, heading, score):
+        return DocHit(cid, "d", heading, 0, "t", score)
+
+    by_query = [hit(1, "Scheme claims", 0.55), hit(2, "Credit terms", 0.54)]
+    by_question = [hit(3, "Order placement", 0.69), hit(2, "Credit terms", 0.64)]
+    merged = merge_hits([by_query, by_question], k=3)
+    # Found by both, so first; then the best of each list.
+    assert [h.heading for h in merged] == [
+        "Credit terms",
+        "Order placement",
+        "Scheme claims",
+    ]
+    assert merged[0].score == 0.64  # the higher of its two scores
+    assert merge_hits([by_query], k=1) == by_query[:1]

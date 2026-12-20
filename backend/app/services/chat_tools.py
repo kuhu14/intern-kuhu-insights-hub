@@ -158,11 +158,13 @@ class ChatTools:
         self._sql = sql
         self._docs = docs
 
-    def run(self, call: ToolCall) -> ToolOutcome:
+    def run(self, call: ToolCall, question: str | None = None) -> ToolOutcome:
+        """Run one tool call. `question` is the user's newest message, which
+        search_docs also searches with."""
         if call.name == "run_sql" and self._sql is not None:
             return self._run_sql(call)
         if call.name == "search_docs" and self._docs is not None:
-            return self._search_docs(call)
+            return self._search_docs(call, question)
         if call.name != "get_total_sales":
             return ToolOutcome(
                 label=f"{call.name}()",
@@ -200,9 +202,9 @@ class ChatTools:
             sql_result=ran,
         )
 
-    def _search_docs(self, call: ToolCall) -> ToolOutcome:
+    def _search_docs(self, call: ToolCall, question: str | None) -> ToolOutcome:
         assert self._docs is not None
-        outcome = run_search_docs(call.arguments, self._docs)
+        outcome = run_search_docs(call.arguments, self._docs, question)
         arguments = {"query": outcome.query}
         return ToolOutcome(
             label=tool_label("search_docs", arguments),
