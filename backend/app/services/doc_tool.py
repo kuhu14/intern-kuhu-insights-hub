@@ -98,14 +98,15 @@ def _query(arguments: dict[str, Any]) -> str:
 # about (Week 10, Task 5). A small model follows them better there than only
 # at the top of a long system prompt.
 ANSWER_RULES = (
-    "Answer only what the question asks, and only from these passages. "
-    "After each fact, cite its passage as "
-    "[document, heading], copied from its citation. Check every passage and "
-    "give every reason or rule that applies to the question, even when one "
-    "of them alone would be enough: compare each amount and number of days "
-    "in the question with the limits in the passages; amount_checks, when "
-    "given, are worked out by the app and are correct. If the passages do not answer the question, say exactly: "
-    f"{NOT_FOUND}"
+    "Answer the question from these passages, and only what it asks. Read "
+    "every passage: the answer may use other words than the question. After "
+    "each fact, cite its passage as [document, heading], "
+    "copied from its citation. Check every passage and give every reason or "
+    "rule that applies, even when one of them alone would be enough: compare "
+    "each amount and number of days in the question with the limits in the "
+    "passages; amount_checks, when given, are worked out by the app and are "
+    "correct. Only if no passage answers the question, say that you could not "
+    "find it in the documents."
 )
 NO_PASSAGES = f"No passages were found. Say exactly: {NOT_FOUND}"
 
@@ -155,13 +156,16 @@ def amount_checks(question: str, hits: list[DocHit]) -> list[str]:
 def passages_for_model(hits: list[DocHit], question: str = "") -> dict[str, Any]:
     if not hits:
         return {"passages": [], "note": NO_PASSAGES}
+    # The passages first, the rules last: with the rules first, ending on
+    # the not-found sentence, the model answered "I could not find this"
+    # even when the first passage had the answer (R06, R09 in eval run 1).
     result: dict[str, Any] = {
-        "rules": ANSWER_RULES,
         "passages": [{"citation": hit.citation, "text": hit.text} for hit in hits],
     }
     checks = amount_checks(question, hits)
     if checks:
         result["amount_checks"] = checks
+    result["rules"] = ANSWER_RULES
     return result
 
 

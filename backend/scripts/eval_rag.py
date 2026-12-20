@@ -62,7 +62,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -332,13 +332,43 @@ def _norm(value: str) -> str:
     return " ".join(value.strip().lower().removesuffix(".md").replace("_", " ").split())
 
 
+OPENING_WORDS = 8
+
+
+def _opening(text: str) -> str:
+    return " ".join(text.split()[:OPENING_WORDS]).lower()
+
+
+@lru_cache(maxsize=1)
+def section_openings() -> dict[tuple[str, str], str]:
+    """The first words of each section, by (document, heading)."""
+    openings = {}
+    for path in DOCS_DIR.glob("*.md"):
+        parts = re.split(r"^## (.+)$", path.read_text("utf-8"), flags=re.M)
+        for heading, body in zip(parts[1::2], parts[2::2], strict=True):
+            openings[(_norm(path.stem), _norm(heading))] = _opening(body)
+    return openings
+
+
 def section_found(section: Section, hits: Sequence[dict[str, Any]]) -> bool:
-    """The section is among the hits (any document, if none was given)."""
-    return any(
-        _norm(h["heading"]) == _norm(section.heading)
-        and (not section.document or _norm(h["document"]) == _norm(section.document))
-        for h in hits
-    )
+    """The section is among the hits (any document, if none was given).
+
+    A fixed-300 chunk (Task 8) spans several sections but carries only the
+    heading it starts in, so a chunk also counts when its text holds the
+    section's first words."""
+    opening = section_openings().get((_norm(section.document), _norm(section.heading)))
+    for hit in hits:
+        same_document = not section.document or _norm(hit["document"]) == _norm(
+            section.document
+        )
+        if not same_document:
+            continue
+        if _norm(hit["heading"]) == _norm(section.heading):
+            return True
+        text = " ".join(str(hit.get("text", "")).split()).lower()
+        if opening and opening in text:
+            return True
+    return False
 
 
 # ---------- grading ----------
@@ -379,7 +409,13 @@ def grade_answer(question: Question, answer: Answer) -> Grade:
     if answer.error:
         return Grade(False, f"error: {answer.error}")
     reply = answer.reply
-    allowed = [question.text, *(p["text"] for p in answer.passages)]
+    # The model sees each passage's text and its citation: "FY 2026-27" in
+    # an answer comes from scheme_calendar_fy2026_27 (run 2 flagged R23's 27).
+    allowed = [
+        question.text,
+        *(p["text"] for p in answer.passages),
+        *(f"{p['document']} {p['heading']}" for p in answer.passages),
+    ]
     if question.kind == "mixed":
         allowed.append(answer.rows_text)
     invented = invented_figures(reply, allowed)
@@ -407,12 +443,14 @@ class CitationGrade:
 
 
 CITATION = re.compile(r"\[([^\[\],]+),\s*([^\[\]]+)\]")
+SOURCE_LABEL = re.compile(r"^\s*(?:sources?|citation)\s*:\s*", re.IGNORECASE)
 
 
 def citations_in(reply: str) -> list[Section]:
     """[document, heading] in the reply; [heading, document] is read too."""
     found = []
     for first, second in CITATION.findall(reply):
+        first = SOURCE_LABEL.sub("", first)  # [Source: document, heading]
         if "_" in second and "_" not in first:
             first, second = second, first
         if "_" not in first:
@@ -471,41 +509,53 @@ def agreement(own: Sequence[bool], judge: Sequence[bool]) -> tuple[float, float]
 
 # ---------- the LLM judge ----------
 
-JUDGE_SYSTEM = """You grade answers from a company assistant that answers \
+JUDGE_SYSTEM = """You check answers from a company assistant that answers \
 questions from policy and product documents.
 
 You get the question, the expected answer (written by a person who read the \
-documents) and the assistant's answer. Decide if the assistant's answer is \
-correct:
+documents), the key facts a correct answer must state, and the assistant's \
+answer. For each key fact, decide if the assistant's answer states it (in any \
+words; Rs 1,50,000 and Rs 150,000 are the same amount). Then give the verdict:
 
-- correct: it gives the facts of the expected answer (amounts, days, names, \
-the reason or reasons) and nothing that contradicts it. Other wording, extra \
-detail that is true, and citations in [brackets] are fine. Indian and plain \
-digit grouping are the same number (Rs 1,50,000 = Rs 150,000).
-- incorrect: a fact of the expected answer is missing or different, it gives \
-only one of several reasons, or it adds a figure or claim that is wrong.
+- correct: the answer states every key fact and says nothing that contradicts \
+the expected answer.
+- incorrect: a key fact is missing or different, or the answer says it could \
+not find something the expected answer gives.
 
-If the expected answer starts with "I could not find this in the documents", \
-the assistant's answer is correct only if it says it could not find it and \
-gives no made-up figure.
+When the expected answer is "I could not find this in the documents", the \
+answer is correct only if it says it could not find it and gives no made-up \
+figure.
 
-Answer in JSON: {"verdict": "correct" or "incorrect", "reason": "one short \
-sentence"}."""
+Answer in JSON: {"facts": [{"fact": "...", "stated": true or false}], \
+"verdict": "correct" or "incorrect", "reason": "one short sentence"}."""
 
 JUDGE_FORMAT = {
     "type": "object",
     "properties": {
+        "facts": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "fact": {"type": "string"},
+                    "stated": {"type": "boolean"},
+                },
+                "required": ["fact", "stated"],
+            },
+        },
         "verdict": {"type": "string", "enum": ["correct", "incorrect"]},
         "reason": {"type": "string"},
     },
-    "required": ["verdict", "reason"],
+    "required": ["facts", "verdict", "reason"],
 }
 
 
 def judge_messages(question: Question, reply: str) -> list[dict[str, str]]:
+    facts = "\n".join(f"- {fact}" for fact in question.key_facts)
     user = (
         f"Question: {question.text}\n\n"
         f"Expected answer: {question.expected}\n\n"
+        f"Key facts:\n{facts}\n\n"
         f"Assistant's answer: {reply}"
     )
     return [
@@ -515,12 +565,19 @@ def judge_messages(question: Question, reply: str) -> list[dict[str, str]]:
 
 
 def parse_verdict(content: str) -> Grade:
+    """The judge's verdict. A key fact it marked as not stated makes the
+    answer incorrect, whatever verdict it wrote (in run 2 the judge, asked
+    only for a verdict, passed every answer, even a wrong "could not find")."""
     try:
         data = json.loads(content)
         verdict = str(data["verdict"]).strip().lower()
         reason = str(data.get("reason", ""))
-    except (ValueError, KeyError, TypeError):
+        facts = data.get("facts") or []
+        missing = [str(f.get("fact", "")) for f in facts if f.get("stated") is False]
+    except (ValueError, KeyError, TypeError, AttributeError):
         return Grade(False, "judge reply was not valid JSON")
+    if missing:
+        return Grade(False, f"not stated: {'; '.join(missing)}. {reason}".strip())
     return Grade(verdict == "correct", reason)
 
 
@@ -572,13 +629,17 @@ def ask_all(questions: Sequence[Question], username: str, searcher):
         ).one_or_none()
     if user is None:
         raise SystemExit(f"No user {username!r}: run scripts/seed_users.py first.")
-    headers = {"Authorization": f"Bearer {create_access_token(user[0], user[1])}"}
     # The chat searches with this run's k, strategy and mode.
     app.dependency_overrides[get_doc_searcher] = lambda: searcher
     try:
         with TestClient(app) as client:
             for question in questions:
                 body = {"messages": [{"role": "user", "content": question.text}]}
+                # A new token for each question: one lasts 30 minutes
+                # (ACCESS_TOKEN_MINUTES), and a full run takes longer. Run 1
+                # got HTTP 401 from R18 on.
+                token = create_access_token(user[0], user[1])
+                headers = {"Authorization": f"Bearer {token}"}
                 started = time.perf_counter()
                 response = client.post("/chat", json=body, headers=headers)
                 seconds = time.perf_counter() - started

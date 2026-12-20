@@ -95,3 +95,21 @@ describe("helpers", () => {
     expect(addPassages([DAMAGE], [DAMAGE, CREDIT])).toEqual([DAMAGE, CREDIT]);
   });
 });
+
+describe("citedPassages labels", () => {
+  it("reads [Source: document, heading]", () => {
+    const hits: DocHit[] = [
+      {
+        chunk_id: 6,
+        document: "distributor_trade_policy",
+        heading: "Credit terms",
+        chunk_index: 0,
+        text: "45 days.",
+        score: 0.6,
+      },
+    ];
+    expect(
+      citedPassages("[Source: distributor_trade_policy, Credit terms]", hits),
+    ).toHaveLength(1);
+  });
+});

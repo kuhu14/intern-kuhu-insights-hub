@@ -255,3 +255,48 @@ def test_summary_counts_against_the_23_answerable():
     assert summary["hit"] == "2/2 (100%)"
     assert summary["accuracy"].startswith("1/2")  # R01's reply lacks nothing
     assert summary["hit_all"] == "1/1 (100%)"
+
+
+def test_a_citation_with_a_source_label_is_read():
+    found = citations_in("[Source: distributor_trade_policy, Credit terms]")
+    assert [(c.document, c.heading) for c in found] == [
+        ("distributor_trade_policy", "Credit terms")
+    ]
+
+
+def test_the_judge_is_told_a_wrong_not_found_is_incorrect():
+    system = judge_messages(QUESTIONS["R06"], "I could not find this.")[0]["content"]
+    assert "an answer that says it could not find them is incorrect" in system
+
+
+def test_each_question_gets_a_new_token(monkeypatch):
+    # A token lasts 30 minutes; run 1 got HTTP 401 from R18 on.
+    import inspect
+
+    from scripts import eval_rag
+
+    source = inspect.getsource(eval_rag.ask_all)
+    loop = source.index("for question in questions")
+    assert source.index("create_access_token(user[0], user[1])") > loop
+
+
+def test_a_fixed_chunk_counts_for_every_section_it_holds():
+    # Fixed-300 chunks carry the heading they start in; the text decides.
+    fixed = {
+        "chunk_id": 99,
+        "document": "distributor_trade_policy",
+        "heading": "Introduction",
+        "text": "Distributors place orders through the distributor management "
+        "system (DMS). The minimum order value is Rs 50,000 per order. "
+        "General Trade and Chemist distributors receive 30 days of credit "
+        "from the invoice date.",
+    }
+    result = grade_retrieval(QUESTIONS["R21"], [fixed])
+    assert result.all_sections and result.hit
+
+
+def test_the_experiment_table():
+    from scripts.rag_experiments import Result, table
+
+    out = table([Result("heading", 4, 42, "22/23 (96%)", "22/23", "2/3", 298, ["R23"])])
+    assert "| heading | 42 | 4 | 22/23 (96%) | 22/23 | 2/3 | 298 | R23 |" in out

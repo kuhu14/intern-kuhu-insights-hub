@@ -133,3 +133,9 @@ def test_a_citation_written_heading_first_still_counts():
     # llama3.1:8b wrote this in a live run.
     answer = "Credit hold applies. [Credit terms, distributor_trade_policy]"
     assert check_doc_answer(answer, HITS) is None
+
+
+def test_a_citation_with_a_source_label_still_counts():
+    # llama3.1:8b wrote this in eval run 1 (R15); it got a wrong "Note".
+    answer = "Buy 10 get 1. [Source: distributor_trade_policy, Credit terms]"
+    assert check_doc_answer(answer, HITS) is None

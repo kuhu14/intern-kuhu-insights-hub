@@ -318,7 +318,8 @@ def test_the_rules_go_to_the_model_with_the_passages(
     chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
     result = tool_results(fake_llm.calls[1])[0]
     assert result["rules"] == ANSWER_RULES
-    assert "[document, heading]" in ANSWER_RULES and NOT_FOUND in ANSWER_RULES
+    assert "[document, heading]" in ANSWER_RULES
+    assert "could not find it in the documents" in ANSWER_RULES
     assert "give every reason" in ANSWER_RULES
 
 
@@ -447,7 +448,8 @@ def test_the_amount_checks_go_to_the_model_with_the_users_question(
     fake_llm.rounds = [search("order refused"), ANSWER]
     chat_as(client, auth_headers, "admin01", ask("Why was my Rs 40,000 order refused?"))
     result = tool_results(fake_llm.calls[1])[0]
-    assert list(result) == ["rules", "passages", "amount_checks"]
+    # The rules last: first, they made the model say "could not find" (R06).
+    assert list(result) == ["passages", "amount_checks", "rules"]
     assert result["amount_checks"] == [
         "Rs 40,000 (in the question) is less than Rs 50,000 "
         "[distributor_trade_policy, Order placement]"

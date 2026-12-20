@@ -27,6 +27,7 @@ export type Citation = {
 // [document, heading]: the document has no comma; the heading may hold
 // brackets of its own, such as "Summer cooling scheme (April to June 2026)".
 const CITATION = /\[([^[\],]+),\s*([^[\]]+)\]/g;
+const SOURCE_LABEL = /^\s*(?:sources?|citation)\s*:\s*/i;
 
 /** Case, spaces, underscores and a .md ending do not matter. */
 function norm(value: string): string {
@@ -59,7 +60,11 @@ export function citedPassages(answer: string, hits: DocHit[]): Citation[] {
   const citations: Citation[] = [];
   const shown = new Set<string>();
   for (const match of answer.matchAll(CITATION)) {
-    const [first, second] = [norm(match[1]), norm(match[2])];
+    // The model sometimes writes [Source: document, heading].
+    const [first, second] = [
+      norm(match[1].replace(SOURCE_LABEL, "")),
+      norm(match[2]),
+    ];
     const passages = hits
       .filter((hit) => {
         const [document, heading] = [norm(hit.document), norm(hit.heading)];

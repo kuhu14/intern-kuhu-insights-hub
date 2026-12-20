@@ -38,6 +38,8 @@ MAX_SOURCES = 3
 # [document, heading]: the document part has no comma; the heading may have
 # brackets of its own, such as "Summer cooling scheme (April to June 2026)".
 CITATION = re.compile(r"\[([^\[\],]+),\s*([^\[\]]+)\]")
+# The model sometimes writes [Source: document, heading].
+SOURCE_LABEL = re.compile(r"^\s*(?:sources?|citation)\s*:\s*", re.IGNORECASE)
 
 # "Not found" in the model's own words.
 ABSTAINS = re.compile(
@@ -81,7 +83,7 @@ def cited(answer: str, hits: Sequence[DocHit]) -> tuple[list[str], list[str]]:
     good: list[str] = []
     bad: list[str] = []
     for match in CITATION.finditer(answer):
-        document, heading = match.group(1), match.group(2)
+        document, heading = SOURCE_LABEL.sub("", match.group(1)), match.group(2)
         if _norm(heading) in documents:  # [Credit terms, distributor_trade_policy]
             document, heading = heading, document
         if _norm(document) not in documents and "_" not in document:
