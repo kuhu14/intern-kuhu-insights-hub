@@ -717,6 +717,26 @@ python scripts/ingest_docs.py                # again: unchanged 42, still 42 row
 - `--strategy fixed` stores fixed 300-token chunks alongside (for the
   chunking experiment); the two strategies never touch each other's rows.
 
+### Search the documents
+
+`search_docs(query, k=4)` in `backend/app/rag/search.py` embeds the question
+with the same model and returns the `k` nearest chunks by cosine similarity,
+closest first. Each hit has `text`, `document`, `heading`, `score`
+(1 - cosine distance: 1.0 is the same meaning, 0 unrelated) and
+`citation` (`[document, heading]`). `k` is 1 to 10.
+
+```powershell
+cd backend
+python scripts/search_docs.py "What is the damage claim window?"
+# 1. 0.596  [returns_and_claims_policy, Damage in transit]
+#    Goods damaged in transit must be reported within 7 calendar days of delivery...
+python scripts/search_docs.py "Who approves a Rs 2 lakh claim?" --k 8 --full
+```
+
+Scores from this model sit close together (an unrelated chunk still scores
+about 0.5), so a low score alone does not mean "not in the documents"; the
+chat decides that from the text it gets back.
+
 ## Branch Rules
 
 - `main`: stable, release-ready code only. No direct commits.
