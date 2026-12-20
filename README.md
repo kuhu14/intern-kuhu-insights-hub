@@ -689,6 +689,34 @@ changes nothing.
 - `readonly_app` cannot read `doc_chunks`: the SQL the model writes never sees
   the documents table.
 
+### Ingest the documents
+
+The five documents are in `datasets/week10/docs/` (fictional training
+documents). Embeddings come from a small local model in Ollama,
+`snowflake-arctic-embed:33m`: the sentence-transformers model
+Snowflake/snowflake-arctic-embed-s, 384 numbers per text. Another model is set
+with `EMBED_MODEL` in `.env`; it must also give 384 numbers
+(`all-minilm` does).
+
+```powershell
+ollama pull snowflake-arctic-embed:33m       # once, about 67 MB
+cd backend
+python scripts/ingest_docs.py --dry-run      # list the chunks, store nothing
+python scripts/ingest_docs.py                # 5 files, 42 chunks: added 42
+python scripts/ingest_docs.py                # again: unchanged 42, still 42 rows
+```
+
+- One chunk per `## ` section; a section over about 300 tokens is split at
+  paragraph ends (`Merchandising standards` becomes 2 chunks). The text before
+  the first `## ` is the section `Introduction`.
+- The model embeds `title - heading` plus the text, so a chunk's meaning
+  includes what it is about.
+- Re-running skips chunks whose `content_hash` has not changed, updates
+  changed ones in place, and deletes chunks of removed sections or files.
+  Everything happens in one transaction: if Ollama fails, nothing is stored.
+- `--strategy fixed` stores fixed 300-token chunks alongside (for the
+  chunking experiment); the two strategies never touch each other's rows.
+
 ## Branch Rules
 
 - `main`: stable, release-ready code only. No direct commits.
