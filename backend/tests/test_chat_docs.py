@@ -18,7 +18,12 @@ from app.rag.embeddings import EmbeddingError
 from app.rag.search import DocHit
 from app.services.chat_service import MAX_TOOL_ROUNDS, SYSTEM_PROMPT
 from app.services.doc_answer import NOT_FOUND
-from app.services.doc_tool import ANSWER_RULES, MAX_QUERY_CHARS, UNAVAILABLE_REPLY
+from app.services.doc_tool import (
+    ANSWER_RULES,
+    MAX_QUERY_CHARS,
+    UNAVAILABLE_REPLY,
+    amount_checks,
+)
 from tests.test_chat import FakeLLM, chat_as, names, reply_text, tool_results
 
 MIXED = (
@@ -394,3 +399,64 @@ def test_sales_only_answers_are_not_checked(client, auth_headers, fake_llm):
     events = chat_as(client, auth_headers, "admin01", ask("Top region?"))
     assert NOT_FOUND not in reply_text(events)
     assert "doc_result" not in names(events)
+
+
+def test_rupee_amounts_are_compared_for_the_model():
+    # llama3.1:8b once said Rs 40,000 was above the Rs 50,000 minimum (R21).
+    order = DocHit(
+        5,
+        "distributor_trade_policy",
+        "Order placement",
+        0,
+        "The minimum order value is Rs 50,000 per order, before tax.",
+        0.69,
+    )
+    approval = DocHit(
+        18,
+        "returns_and_claims_policy",
+        "Approval levels",
+        0,
+        "Rs 25,001 to Rs 1,50,000: the regional manager. Above Rs 1,50,000: "
+        "the national sales head.",
+        0.6,
+    )
+    assert amount_checks("A Rs 40,000 order?", [order]) == [
+        "Rs 40,000 (in the question) is less than Rs 50,000 "
+        "[distributor_trade_policy, Order placement]"
+    ]
+    assert amount_checks("A claim of ₹2,10,000.", [approval]) == [
+        "₹2,10,000 (in the question) is more than Rs 25,001 "
+        "[returns_and_claims_policy, Approval levels]",
+        "₹2,10,000 (in the question) is more than Rs 1,50,000 "
+        "[returns_and_claims_policy, Approval levels]",
+    ]
+    assert amount_checks("Rs 50000 exactly", [order])[0].startswith(
+        "Rs 50000 (in the question) is equal to Rs 50,000"
+    )
+    assert amount_checks("No amount here", [order]) == []
+
+
+def test_the_amount_checks_go_to_the_model_with_the_users_question(
+    client, auth_headers, fake_llm, doc_search
+):
+    doc_search.hits = [
+        DocHit(
+            5, "distributor_trade_policy", "Order placement", 0, "Min Rs 50,000.", 0.7
+        )
+    ]
+    fake_llm.rounds = [search("order refused"), ANSWER]
+    chat_as(client, auth_headers, "admin01", ask("Why was my Rs 40,000 order refused?"))
+    result = tool_results(fake_llm.calls[1])[0]
+    assert list(result) == ["rules", "passages", "amount_checks"]
+    assert result["amount_checks"] == [
+        "Rs 40,000 (in the question) is less than Rs 50,000 "
+        "[distributor_trade_policy, Order placement]"
+    ]
+    assert "amount_checks" in ANSWER_RULES
+
+
+def test_no_amount_checks_without_amounts(client, auth_headers, fake_llm, doc_search):
+    doc_search.hits = [DAMAGE]
+    fake_llm.rounds = [search("damage claim window"), ANSWER]
+    chat_as(client, auth_headers, "admin01", ask("Damage claim window?"))
+    assert "amount_checks" not in tool_results(fake_llm.calls[1])[0]

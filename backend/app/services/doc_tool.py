@@ -25,6 +25,7 @@ Only counts and times are logged, never the query or the passages.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import perf_counter
@@ -97,23 +98,71 @@ def _query(arguments: dict[str, Any]) -> str:
 # about (Week 10, Task 5). A small model follows them better there than only
 # at the top of a long system prompt.
 ANSWER_RULES = (
-    "Answer only from these passages. After each fact, cite its passage as "
+    "Answer only what the question asks, and only from these passages. "
+    "After each fact, cite its passage as "
     "[document, heading], copied from its citation. Check every passage and "
-    "give every reason or rule that applies to the question: compare each "
-    "amount and number of days in the question with the limits in the "
-    "passages. If the passages do not answer the question, say exactly: "
+    "give every reason or rule that applies to the question, even when one "
+    "of them alone would be enough: compare each amount and number of days "
+    "in the question with the limits in the passages; amount_checks, when "
+    "given, are worked out by the app and are correct. If the passages do not answer the question, say exactly: "
     f"{NOT_FOUND}"
 )
 NO_PASSAGES = f"No passages were found. Say exactly: {NOT_FOUND}"
 
+# Rs 40,000, Rs. 1,50,000, ₹2,10,000 (Indian or plain digit grouping).
+AMOUNT = re.compile(r"(?:Rs\.?|₹)\s*(\d[\d,]*)", re.IGNORECASE)
+MAX_AMOUNT_CHECKS = 12
 
-def passages_for_model(hits: list[DocHit]) -> dict[str, Any]:
+
+def _amounts(text: str) -> list[tuple[str, int]]:
+    """Each rupee amount once, in order: (as written, value)."""
+    seen: dict[int, str] = {}
+    for match in AMOUNT.finditer(text):
+        value = int(match.group(1).replace(",", ""))
+        seen.setdefault(value, match.group(0).rstrip(",").strip())  # "Rs 500,"
+    return [(written, value) for value, written in seen.items()]
+
+
+def amount_checks(question: str, hits: list[DocHit]) -> list[str]:
+    """Each rupee amount in the question compared with those in the passages.
+
+    llama3.1:8b misreads Indian digit grouping: in a live run it said Rs 40,000
+    was above the Rs 50,000 minimum order. As in Week 9 (the query computes
+    every number), the app does the comparing and the model is given the
+    result, such as "Rs 40,000 (in the question) is less than Rs 50,000
+    [distributor_trade_policy, Order placement]"."""
+    asked = _amounts(question)
+    checks: list[str] = []
+    for written, value in asked:
+        for hit in hits:
+            for limit_written, limit in _amounts(hit.text):
+                relation = (
+                    "less than"
+                    if value < limit
+                    else "more than"
+                    if value > limit
+                    else "equal to"
+                )
+                line = (
+                    f"{written} (in the question) is {relation} "
+                    f"{limit_written} {hit.citation}"
+                )
+                if line not in checks:
+                    checks.append(line)
+    return checks[:MAX_AMOUNT_CHECKS]
+
+
+def passages_for_model(hits: list[DocHit], question: str = "") -> dict[str, Any]:
     if not hits:
         return {"passages": [], "note": NO_PASSAGES}
-    return {
-        "passages": [{"citation": hit.citation, "text": hit.text} for hit in hits],
+    result: dict[str, Any] = {
         "rules": ANSWER_RULES,
+        "passages": [{"citation": hit.citation, "text": hit.text} for hit in hits],
     }
+    checks = amount_checks(question, hits)
+    if checks:
+        result["amount_checks"] = checks
+    return result
 
 
 def run_search_docs(
@@ -150,7 +199,8 @@ def run_search_docs(
         len(hits),
         (perf_counter() - started) * 1000,
     )
-    return DocOutcome(query=query, for_model=passages_for_model(hits), hits=hits)
+    for_model = passages_for_model(hits, asked or query)
+    return DocOutcome(query=query, for_model=for_model, hits=hits)
 
 
 def doc_result_data(query: str, hits: list[DocHit]) -> dict[str, Any]:
