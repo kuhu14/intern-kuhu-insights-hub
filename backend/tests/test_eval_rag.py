@@ -237,6 +237,7 @@ def test_the_judge_gets_the_expected_answer_and_its_verdict_is_read():
     messages = judge_messages(QUESTIONS["R21"], "Credit hold.")
     assert "Rs 50,000 minimum order value" in messages[1]["content"]
     assert "Credit hold." in messages[1]["content"]
+    assert "- Rs 50,000 minimum" in messages[1]["content"]  # the key facts
     assert parse_verdict('{"verdict": "correct", "reason": "ok"}').correct
     assert not parse_verdict('{"verdict": "incorrect", "reason": "x"}').correct
     assert not parse_verdict("not json").correct
@@ -262,11 +263,6 @@ def test_a_citation_with_a_source_label_is_read():
     assert [(c.document, c.heading) for c in found] == [
         ("distributor_trade_policy", "Credit terms")
     ]
-
-
-def test_the_judge_is_told_a_wrong_not_found_is_incorrect():
-    system = judge_messages(QUESTIONS["R06"], "I could not find this.")[0]["content"]
-    assert "an answer that says it could not find them is incorrect" in system
 
 
 def test_each_question_gets_a_new_token(monkeypatch):
@@ -300,3 +296,34 @@ def test_the_experiment_table():
 
     out = table([Result("heading", 4, 42, "22/23 (96%)", "22/23", "2/3", 298, ["R23"])])
     assert "| heading | 42 | 4 | 22/23 (96%) | 22/23 | 2/3 | 298 | R23 |" in out
+
+
+def test_the_judge_says_incorrect_for_a_wrong_not_found():
+    system = judge_messages(QUESTIONS["R06"], "I could not find this.")[0]["content"]
+    assert "says it could not find something the expected answer gives" in system
+
+
+def test_a_key_fact_the_judge_marks_not_stated_makes_it_incorrect():
+    # Run 2: asked only for a verdict, the judge passed every answer.
+    reply = (
+        '{"facts": [{"fact": "90 days", "stated": false}, {"fact": "2%", '
+        '"stated": true}], "verdict": "correct", "reason": "close"}'
+    )
+    result = parse_verdict(reply)
+    assert not result.correct and "not stated: 90 days" in result.reason
+
+
+def test_a_document_name_is_not_an_invented_figure():
+    # Run 2 flagged "FY 2026-27" in R23 as an invented 27.
+    scheme = {
+        "chunk_id": 30,
+        "document": "scheme_calendar_fy2026_27",
+        "heading": "General rules",
+        "text": "Distributors on credit hold earn no scheme benefits.",
+    }
+    reply = (
+        "No: on credit hold the DMS blocks all new orders, and the scheme "
+        "calendar for FY 2026-27 gives no scheme benefit during the hold."
+    )
+    result = grade_answer(QUESTIONS["R23"], answer(reply, passages=[scheme]))
+    assert result.correct, result.reason

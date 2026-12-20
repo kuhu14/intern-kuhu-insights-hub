@@ -866,6 +866,20 @@ judge is the same model that answers, so it may favour its own answers: the
 agreement with the rule-based grading is reported for that reason. Only ids,
 verdicts and times are printed; the replies go to the report.
 
+### Chunking and k experiments
+
+[`docs/week10-rag-report.md`](docs/week10-rag-report.md) compares heading and
+fixed-300 chunking at k = 2, 4 and 8, with a table and a conclusion. The
+retrieval table comes from `backend/scripts/rag_experiments.py` (no model, about
+a minute; both chunkings must be ingested); answer accuracy for a setting from
+a full `eval_rag.py` run with the same `--strategy` and `--k`:
+
+```powershell
+python scripts/ingest_docs.py --strategy fixed      # the 12 fixed-300 chunks
+python scripts/rag_experiments.py --write           # the retrieval table
+python scripts/eval_rag.py --strategy fixed --k 4   # answers with fixed-300
+```
+
 ## Branch Rules
 
 - `main`: stable, release-ready code only. No direct commits.
