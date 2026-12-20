@@ -1,6 +1,7 @@
 import { ApiError, isErrorResponse } from "@/lib/api";
 import { redirectToLogin } from "@/lib/auth";
 import type { components } from "./api-types";
+import type { DocHit } from "./citations";
 
 export type ChatMessage = components["schemas"]["ChatMessage"];
 
@@ -38,9 +39,18 @@ export type ChatEvent =
       chat_id?: number | null;
     }
   | ({ type: "sql_result" } & SqlAnswerData)
+  // search_docs ran (Week 10): every passage found, for the citation chips.
+  | { type: "doc_result"; query: string; hits: DocHit[] }
   | { type: "error"; code: string; message: string };
 
-const EVENT_TYPES = new Set(["token", "tool", "sql_result", "done", "error"]);
+const EVENT_TYPES = new Set([
+  "token",
+  "tool",
+  "sql_result",
+  "doc_result",
+  "done",
+  "error",
+]);
 
 /**
  * Split streamed text into whole events. An event ends with a blank line;

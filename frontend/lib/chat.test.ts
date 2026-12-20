@@ -133,3 +133,20 @@ describe("streamChat", () => {
     expect(goTo).toHaveBeenCalledWith("/login?next=%2Fchat");
   });
 });
+
+describe("splitEvents doc_result (Week 10)", () => {
+  it("passes on the passages search_docs found", () => {
+    const hit = {
+      chunk_id: 17,
+      document: "returns_and_claims_policy",
+      heading: "Damage in transit",
+      chunk_index: 0,
+      text: "Within 7 calendar days.",
+      score: 0.6,
+    };
+    const text = `event: doc_result\ndata: ${JSON.stringify({ query: "damage", hits: [hit] })}\n\n`;
+    expect(splitEvents(text).events).toEqual([
+      { type: "doc_result", query: "damage", hits: [hit] },
+    ]);
+  });
+});

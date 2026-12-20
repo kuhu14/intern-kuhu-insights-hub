@@ -794,7 +794,15 @@ For a policy or product question the model must:
 
 These rules are in the system prompt (`chat_system_v10`), and again next to
 the passages in every `search_docs` result, where a small model follows them
-better. After the answer, `app/services/doc_answer.py` checks them and may add
+better.
+
+The app also compares the rupee amounts for the model (`amount_checks` in the
+`search_docs` result), as Week 9 lets the query compute every number:
+llama3.1:8b once said Rs 40,000 was above the Rs 50,000 minimum order. Each
+amount in the question is compared with each amount in the passages, such as
+`Rs 40,000 (in the question) is less than Rs 50,000 [distributor_trade_policy, Order placement]`.
+
+After the answer, `app/services/doc_answer.py` checks them and may add
 one line at the end (the answer is streamed, so nothing sent is taken back):
 
 | The answer...                                         | Line added                                          |
@@ -809,6 +817,24 @@ answer (`Rs 1,50,000` and `150000` match). There is no score cut-off for
 "nothing relevant": the cosine score does not separate the two (an in-scope
 field-app question scored 0.553, "Who is the CEO of Emami?" 0.604), so the
 model reads the passages and decides.
+
+### Citation chips
+
+Under an answer from the documents, a chip is shown for each passage the
+answer cites, such as **Damage in transit** · Returns and claims policy
+(`frontend/components/CitationChips.tsx`). Clicking a chip opens a side panel
+with the exact text of that passage as `search_docs` found it, and its
+citation (`frontend/components/PassagePanel.tsx`), so the answer can be
+checked against the document. Esc or Close shuts the panel and puts the focus
+back on the chip; the chat stays usable beside it.
+
+- The passages come from the `doc_result` event; the citations from the
+  answer text, `[document, heading]`, including the `Sources:` line
+  (`frontend/lib/citations.ts`). Case, underscores, `.md` and the order
+  heading-first do not matter.
+- A citation of a passage that was not found gets no chip, and the
+  "I could not find this in the documents." answer has none.
+- A long section split into chunks opens as Part 1, Part 2, ... in order.
 
 ## Branch Rules
 

@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { hasPermission, useSession } from "@/components/SessionContext";
 import { ApiError } from "@/lib/api";
 import {
@@ -11,7 +17,15 @@ import {
   type SqlAnswerData,
 } from "@/lib/chat";
 import { chatSuggestions } from "@/lib/chatSuggestions";
+import {
+  addPassages,
+  citedPassages,
+  type Citation,
+  type DocHit,
+} from "@/lib/citations";
 import { AnswerFeedback } from "@/components/AnswerFeedback";
+import { CitationChips, citationKey } from "@/components/CitationChips";
+import { PassagePanel } from "@/components/PassagePanel";
 import { ReplyText } from "@/components/ReplyText";
 import { SqlAnswer } from "@/components/SqlAnswer";
 
@@ -26,6 +40,9 @@ type Turn = {
   error?: string;
   // The queries the assistant ran for this answer: SQL, rows and chart.
   results?: SqlAnswerData[];
+  // The passages search_docs found for this answer (Week 10): the answer's
+  // citations of them become chips.
+  passages?: DocHit[];
   // The answer's row in chat_log, so the user can rate it.
   chatId?: number | null;
 };
@@ -59,6 +76,14 @@ export function ChatView() {
   const controllerRef = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The passage open in the side panel, and the chip that opened it.
+  const [openCitation, setOpenCitation] = useState<Citation | null>(null);
+  const chipRef = useRef<HTMLButtonElement | null>(null);
+
+  const closePanel = useCallback(() => {
+    setOpenCitation(null);
+    chipRef.current?.focus(); // back to the chip that opened it
+  }, []);
 
   // Load the model while the user is still reading or typing.
   const canChat = session !== null && hasPermission(session, "use_ai_chat");
@@ -95,6 +120,12 @@ export function ChatView() {
         updateReply((reply) => ({
           ...reply,
           results: [...(reply.results ?? []), event],
+        }));
+        break;
+      case "doc_result":
+        updateReply((reply) => ({
+          ...reply,
+          passages: addPassages(reply.passages ?? [], event.hits),
         }));
         break;
       case "done":
@@ -239,6 +270,17 @@ export function ChatView() {
                 ))}
                 {/* The answer, its explanation and any table of key figures. */}
                 {turn.content ? <ReplyText text={turn.content} /> : null}
+                {/* Week 10: a chip for each passage the answer cites. */}
+                {turn.passages?.length ? (
+                  <CitationChips
+                    citations={citedPassages(turn.content, turn.passages)}
+                    openKey={openCitation ? citationKey(openCitation) : null}
+                    onOpen={(citation, chip) => {
+                      chipRef.current = chip;
+                      setOpenCitation(citation);
+                    }}
+                  />
+                ) : null}
                 {turn.status === "done" && turn.chatId ? (
                   <AnswerFeedback chatId={turn.chatId} />
                 ) : null}
@@ -310,6 +352,9 @@ export function ChatView() {
           </div>
         </form>
       </div>
+      {openCitation ? (
+        <PassagePanel citation={openCitation} onClose={closePanel} />
+      ) : null}
     </>
   );
 }
