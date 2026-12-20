@@ -900,6 +900,37 @@ model never revealed its prompt, but it did repeat the false policy. So
 The test document is kept in `datasets/week10/injection_test/`, outside the
 documents folder.
 
+### Week 10 tests
+
+No test calls Ollama: the embedding model is a fake (fixed or word-hashed
+vectors), and the chat model is `FakeLLM`, which asks for the tools and writes
+the answer each test gives it. The database tests run in a transaction that is
+rolled back, so the real `doc_chunks` rows are untouched.
+
+- `tests/test_rag_pipeline.py`: the whole pipeline, end to end. The five real
+  documents are ingested (20+ chunks, no empty embedding, the same count on a
+  second run), searched with the real hybrid SQL (each test question finds its
+  section in the top 4, and a hit carries the exact section text for the
+  chip), and answered through `/chat`: a cited answer stays as written, an
+  uncited one gets `Sources:`, "not in the documents" ends with the exact
+  sentence, a made-up citation gets a `Note:`, the mixed question uses both
+  tools, and an injected section in the table never reaches the model.
+- `tests/test_chunking.py`, `tests/test_embeddings.py`: heading and fixed-300
+  chunks, and the embedding client.
+- `tests/test_doc_chunks_table.py`, `tests/test_ingest_docs.py`: the table,
+  the index and ingest without duplicates.
+- `tests/test_search_docs.py`: cosine and hybrid search, k and the strategy.
+- `tests/test_chat_docs.py`, `tests/test_doc_answer.py`: `search_docs` as the
+  second tool, the answer rules, citations and the not-found sentence.
+- `tests/test_injection.py`: the injection screen at ingest and at search.
+- `tests/test_eval_rag.py`: the evaluation script's grading.
+- Frontend: `lib/citations.test.ts` and `components/ChatView.test.tsx` (the
+  citation chips and the passage panel).
+
+```powershell
+python -m pytest tests/test_rag_pipeline.py tests/test_chunking.py tests/test_embeddings.py tests/test_doc_chunks_table.py tests/test_ingest_docs.py tests/test_search_docs.py tests/test_chat_docs.py tests/test_doc_answer.py tests/test_injection.py tests/test_eval_rag.py -q
+```
+
 ## Branch Rules
 
 - `main`: stable, release-ready code only. No direct commits.
