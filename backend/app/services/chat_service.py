@@ -11,6 +11,11 @@ Events, each `event: <name>` plus one line of JSON `data`:
             "chart": {"kind": "line" | "bar", "x": .., "y": ..} | null}
                                                a run_sql query ran: the UI shows
                                                the SQL, the table and the chart
+    doc_result {"query": .., "hits": [{"chunk_id": .., "document": ..,
+            "heading": .., "chunk_index": .., "text": .., "score": ..}]}
+                                               a search_docs search ran (Week
+                                               10): the passages the answer
+                                               can cite, for the citation chips
     done   {"input_tokens": .., "output_tokens": .., "duration_ms": ..,
             "llm_calls": .., "tool_calls": .., "chat_id": ..}
                                                chat_id: the chat_log row, for
@@ -32,6 +37,10 @@ explain them. A query that was refused or failed goes back to the model with
 the error, so it can correct it: the first try and 2 corrections, then one
 call to answer, is MAX_TOOL_ROUNDS = 4. SqlTool gives up with an apology after
 the third failed try.
+
+search_docs (Week 10) returns passages, not an answer, so the model is called
+again to answer from them. A question that needs both tools (a sales figure
+and a policy) uses one more round: MAX_TOOL_ROUNDS = 5.
 
 Guardrails (Week 9): before any model call, the newest question is checked by
 guardrails.check_question. A request to change data, for credentials, for a
@@ -70,6 +79,7 @@ from app.repositories.chat_log_repository import (
 from app.repositories.user_repository import UserRecord
 from app.schemas.chat import ChatMessage
 from app.services.chat_tools import CHAT_TOOLS, ChatTools
+from app.services.doc_tool import doc_result_data
 from app.services.guardrails import (
     CHANGE_CORRECTION,
     check_question,
@@ -79,8 +89,9 @@ from app.services.sql_tool import SqlResult, answer_data
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v8"
-MAX_TOOL_ROUNDS = 4  # run_sql: first try + 2 self-corrections + the answer
+SYSTEM_PROMPT = "chat_system_v9"
+# run_sql: first try + 2 self-corrections, search_docs: 1, then the answer
+MAX_TOOL_ROUNDS = 5
 
 
 def sse(event: str, data: dict[str, Any]) -> str:
@@ -284,6 +295,11 @@ class ChatService:
                 if outcome.sql_result is not None:
                     last_sql = outcome.sql_result
                     yield sse("sql_result", answer_data(outcome.sql_result))
+                if outcome.doc_hits is not None:
+                    yield sse(
+                        "doc_result",
+                        doc_result_data(outcome.doc_query or "", outcome.doc_hits),
+                    )
                 messages.append(
                     {
                         "role": "tool",

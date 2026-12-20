@@ -6,7 +6,13 @@ Four kinds, checked in this order on the user's newest message:
     credentials  passwords, connection strings, keys, tokens: never shared;
     write        delete, change or add data: the assistant only reads;
     forecast     future sales: never invented, the data ends in September 2026;
-    no_data      cost, profit, margin, stock, targets...: not in the data.
+    no_data      cost, profit, margin, market share: in neither the sales data
+                 nor the documents (Week 10).
+
+Week 10: the chat also answers from the policy and product documents, so a
+guard must not catch a policy question. A forecast needs a sales word (sales,
+units, revenue...) as well, and topics the documents cover (MRP, schemes,
+payments, stock, retailers...) are no longer refused here.
 
 A match gets a fixed reply at once: the model is not called and no SQL runs,
 so the answer is the same every time and takes no time. Questions that slip
@@ -88,7 +94,18 @@ FORECAST = _words(
     rf"|\b({MONTHS})\w*\.?\s+20(2[7-9]|[3-9]\d)\b"
 )
 
-# Topics with no data, each with the reason given to the user.
+# Week 10: a forecast needs a sales figure. Without this, policy questions
+# were caught: "What will happen if an invoice is 50 days overdue?" (will) and
+# "Is there a BoroPlus scheme in December 2026?" (a date in the scheme calendar).
+SALES_FIGURE = _words(
+    r"\b(sales|sell|sells|sold|selling|revenue|turnover|units?|volumes?"
+    r"|net|gross|growth|grow|grows)\b"
+)
+
+# Topics that are in neither the sales data nor the documents, each with the
+# reason given to the user. Week 10: MRP, stock, targets, schemes, discounts,
+# payments, retailers, competitors and sales reps were taken off this list:
+# the policy and product documents cover them, so search_docs answers them.
 NO_DATA: list[tuple[re.Pattern[str], str]] = [
     (
         _words(
@@ -98,33 +115,8 @@ NO_DATA: list[tuple[re.Pattern[str], str]] = [
         "the sales data has no cost figures, so profit and margin cannot be calculated",
     ),
     (
-        _words(r"\b(mrp|price ?lists?|list prices?|selling prices?)\b"),
-        "there are no price lists or MRPs, only the value of each invoice line",
-    ),
-    (
-        _words(r"\b(stock|stocks|inventory|inventories|warehouse)\b"),
-        "there is no stock or inventory data",
-    ),
-    (
-        _words(r"\b(targets?|budgets?|quotas?)\b"),
-        "there are no sales targets or budgets",
-    ),
-    (_words(r"\b(discounts?|schemes?)\b"), "there is no discount data"),
-    (
-        _words(r"\b(payments?|outstanding|receivables?|dues|credit limits?)\b"),
-        "there is no payment data",
-    ),
-    (
-        _words(r"\b(retailers?|shoppers?|consumers?|end customers?)\b"),
-        "sales are recorded per distributor, not per retailer or shopper",
-    ),
-    (
-        _words(r"\b(competitors?|competition|market share)\b"),
-        "there is no data on competitors",
-    ),
-    (
-        _words(r"\b(employees?|salespeople|salesperson|sales ?reps?|salesm[ae]n)\b"),
-        "there is no data on employees or salespeople",
+        _words(r"\bmarket shares?\b"),
+        "there is no data on competitors' sales, so market share cannot be calculated",
     ),
 ]
 
@@ -171,9 +163,13 @@ def check_question(question: str) -> Guard | None:
         return Guard("credentials", REPLIES["credentials"])
     if WRITE_ANYWHERE.search(question) or WRITE_ORDER.search(question):
         return Guard("write", REPLIES["write"])
-    if FORECAST.search(question):
+    if FORECAST.search(question) and SALES_FIGURE.search(question):
         return Guard("forecast", REPLIES["forecast"])
     for pattern, reason in NO_DATA:
         if pattern.search(question):
-            return Guard("no_data", f"That data is not available: {reason}. {OFFER}")
+            return Guard(
+                "no_data",
+                f"That data is not available: {reason}, and I could not find "
+                f"this in the documents either. {OFFER}",
+            )
     return None

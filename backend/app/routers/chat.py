@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from app.db.session import readonly_engine
 from app.dependencies import (
     get_chat_log_repository,
+    get_doc_searcher,
     get_sales_service,
     require_permission,
 )
@@ -20,6 +21,7 @@ from app.schemas.chat import ChatRequest, FeedbackOut, FeedbackRequest
 from app.schemas.errors import AUTH_ERROR_RESPONSES, ERROR_RESPONSES
 from app.services.chat_service import ChatService
 from app.services.chat_tools import ChatTools
+from app.services.doc_tool import DocSearcher
 from app.services.sales_service import SalesService
 from app.services.sql_tool import SqlTool
 
@@ -35,15 +37,19 @@ LLMDep = Annotated[LLMClient, Depends(get_llm_client)]
 # The same scoped service as /sales: the chat tools see only the user's data.
 SalesDep = Annotated[SalesService, Depends(get_sales_service)]
 ChatLogDep = Annotated[ChatLogRepository, Depends(get_chat_log_repository)]
+DocsDep = Annotated[DocSearcher, Depends(get_doc_searcher)]
 
 RATINGS = {"up": 1, "down": -1}  # how chat_log.feedback stores them
 
 
-def make_tools(sales: SalesService, user: UserRecord) -> ChatTools:
+def make_tools(
+    sales: SalesService, user: UserRecord, docs: DocSearcher | None = None
+) -> ChatTools:
     """The chat tools for one question, all limited to the user's scope.
 
     run_sql logs in as readonly_app (migration 0007) and counts this question's
-    failed tries, so a new SqlTool is made for every request.
+    failed tries, so a new SqlTool is made for every request. search_docs reads
+    the documents, which are the same for everyone (Week 10).
     """
     scope = DataScope(region=user.region_scope, brand=user.brand_scope)
     return ChatTools(
@@ -51,6 +57,7 @@ def make_tools(sales: SalesService, user: UserRecord) -> ChatTools:
         user.region_scope,
         user.brand_scope,
         sql=SqlTool(scope, readonly_engine),
+        docs=docs,
     )
 
 
@@ -92,7 +99,8 @@ def warm_up(
         200: {
             "content": {"text/event-stream": {}},
             "description": "SSE events: token (a piece of the reply), tool "
-            "(a tool was used) and sql_result (a query ran), then done (token "
+            "(a tool was used), sql_result (a query ran) and doc_result "
+            "(documents were searched), then done (token "
             "counts, time and the chat_id to rate) or error",
         }
     },
@@ -103,13 +111,15 @@ async def chat(
     llm: LLMDep,
     sales: SalesDep,
     chat_log: ChatLogDep,
+    docs: DocsDep,
 ) -> StreamingResponse:
     """Send the conversation so far; the reply streams back token by token.
 
-    The model may call run_sql, which sees only the user's own data. Each
-    answered question is recorded in chat_log; done carries its chat_id.
+    The model may call run_sql, which sees only the user's own data, and
+    search_docs, which finds passages in the policy and product documents.
+    Each answered question is recorded in chat_log; done carries its chat_id.
     """
-    tools = make_tools(sales, user)
+    tools = make_tools(sales, user, docs)
     service = ChatService(llm, user, tools, chat_log)
     return StreamingResponse(
         events_in_thread(service.stream(body.messages)),

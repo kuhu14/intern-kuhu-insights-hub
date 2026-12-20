@@ -1,10 +1,13 @@
+from functools import partial
 from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.config import settings
 from app.db.session import engine
 from app.errors import AuthError
+from app.rag.search import search_docs
 from app.repositories.chat_log_repository import ChatLogRepository
 from app.repositories.protocol import SalesRepositoryProtocol
 from app.repositories.sales_repository import DataScope
@@ -13,6 +16,7 @@ from app.schemas.auth import Permission
 from app.security import read_access_token
 from app.services.admin_service import AdminService
 from app.services.auth_service import AuthService, login_limiter
+from app.services.doc_tool import DocSearcher
 from app.services.sales_service import SalesService
 
 # Reads "Authorization: Bearer <token>". auto_error=False so a missing header
@@ -34,6 +38,11 @@ def get_user_repository() -> UserRepository:
 def get_chat_log_repository() -> ChatLogRepository:
     """chat_log is written with the app's own login, never readonly_app."""
     return ChatLogRepository(engine)
+
+
+def get_doc_searcher() -> DocSearcher:
+    """search_docs for the chat (Week 10), with k = RAG_TOP_K. Tests replace it."""
+    return partial(search_docs, k=settings.rag_top_k)
 
 
 def get_auth_service(

@@ -537,10 +537,11 @@ explained answer all fit. That uses about 0.25 GB more memory.
 1. **Guardrails** (`app/services/guardrails.py`) run before the model. A request to
    change or delete data, for passwords, for a forecast, or for data the set does
    not have gets a fixed reply: no model call and no SQL.
-2. **The model** gets the system prompt `app/llm/prompts/chat_system_v8.md` (v1 to v8
+2. **The model** gets the system prompt `app/llm/prompts/chat_system_v9.md` (v1 to v9
    are kept), the schema notes from Part 1 of
-   [`docs/schema_for_llm.md`](docs/schema_for_llm.md), and one tool:
-   `run_sql(sql)`.
+   [`docs/schema_for_llm.md`](docs/schema_for_llm.md), and two tools:
+   `run_sql(sql)` and, since Week 10, `search_docs(query)` (see
+   [Ask about the documents](#ask-about-the-documents)).
 3. **The SQL is checked** (`app/services/sql_validator.py`, sqlglot): one `SELECT`
    that reads only `v_sales_scoped`, no other tables and no functions such as
    `pg_sleep`. `LIMIT 200` is added, `ROUND(x)` becomes `ROUND(x, 2)`, and a
@@ -560,7 +561,8 @@ explained answer all fit. That uses about 0.25 GB more memory.
 6. **The answer is recorded** in `chat_log`, and the user can rate it.
 
 `POST /chat` streams Server-Sent Events: `token`, `tool`, `sql_result` (SQL, rows,
-chart), then `done` (with `chat_id`) or `error`.
+chart), `doc_result` (the passages found by `search_docs`), then `done` (with
+`chat_id`) or `error`.
 
 ### chat_log and feedback
 
@@ -736,6 +738,35 @@ python scripts/search_docs.py "Who approves a Rs 2 lakh claim?" --k 8 --full
 Scores from this model sit close together (an unrelated chunk still scores
 about 0.5), so a low score alone does not mean "not in the documents"; the
 chat decides that from the text it gets back.
+
+### Ask about the documents
+
+`search_docs` is the chat's second tool (`app/services/doc_tool.py`). The system
+prompt (`chat_system_v9`) says: use `run_sql` for numbers in the sales data, use
+`search_docs` for policy and product questions, and use both when a question
+needs both.
+
+- The model passes a query; the app runs `search_docs(query, k=RAG_TOP_K)`
+  (default 4) and gives the model each passage's text and citation
+  `[document, heading]`. The model answers only from those passages, cites them,
+  and says "I could not find this in the documents" when they do not say.
+- A `doc_result` event carries every passage found (`chunk_id`, `document`,
+  `heading`, `text`, `score`), for the citation chips.
+- A question needing both, such as "Which region had the highest net sales in
+  FY 2025-26 and what is the damage claim window?", runs `run_sql` and
+  `search_docs`, then one answer. Up to 5 model calls: 3 SQL tries, 1 search,
+  the answer.
+- If the documents cannot be searched (Ollama or Postgres down), the user gets
+  an apology, never an answer the model made up.
+- The documents are the same for every user: they hold no sales figures, which
+  stay scoped in `run_sql`.
+
+The Week 9 guardrails were narrowed so they never catch a policy question:
+MRP, schemes, discounts, payments, stock, targets, retailers, competitors and
+sales reps are no longer refused, since the documents cover them. A forecast
+must mention sales (units, revenue...): "What will happen if an invoice is 50
+days overdue?" is a policy question. Profit, margin, cost and market share are
+in neither the data nor the documents, so they still get a fixed reply.
 
 ## Branch Rules
 
