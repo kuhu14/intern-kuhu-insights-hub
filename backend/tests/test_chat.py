@@ -168,6 +168,7 @@ def test_reply_streams_token_by_token(client, auth_headers, fake_llm):
         "duration_ms": 42,
         "llm_calls": 1,
         "tool_calls": 0,
+        "chat_id": 1,  # the row in chat_log, for the thumbs up/down
     }
 
 
@@ -185,7 +186,8 @@ def test_system_prompt_comes_first_with_the_users_scope(client, auth_headers, fa
     assert "North region only" in sent[0]["content"]
     assert "{{" not in sent[0]["content"]
     assert sent[1:] == body["messages"]
-    assert fake_llm.tools_sent[0][0]["function"]["name"] == "get_total_sales"
+    # Week 9: the model writes SQL with run_sql instead.
+    assert fake_llm.tools_sent[0][0]["function"]["name"] == "run_sql"
 
 
 def test_model_error_becomes_an_error_event(client, auth_headers, fake_llm):

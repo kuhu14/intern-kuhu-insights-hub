@@ -16,6 +16,8 @@ export type Me = Schemas["MeResponse"];
 export type User = Schemas["UserOut"];
 export type UserStatus = User["status"];
 export type Permission = Me["permissions"][number];
+export type Rating = Schemas["FeedbackRequest"]["rating"];
+export type Feedback = Schemas["FeedbackOut"];
 
 // Only GET paths that answer with JSON: not POST /auth/login (called from the
 // server) and not the CSV download.
@@ -144,6 +146,13 @@ export const api = {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
+    }),
+  /** Thumbs up or down on one chat answer (chatId from the done event). */
+  rateAnswer: (chatId: number, rating: Rating) =>
+    request<Feedback>(`${API_BASE}/chat/${chatId}/feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rating }),
     }),
   /** A link that downloads the matching sales as a CSV file. */
   salesExportUrl: (query?: ExportQuery) => buildUrl("/sales/export.csv", query),

@@ -1,8 +1,14 @@
 """The tools the /chat model may call, run with the logged-in user's scope.
 
-There is one tool, get_total_sales. It goes through SalesService.summarize,
-the same code as GET /sales/summary, so the scope checks are the same: a
-regional manager asking for another region gets an error back, never data.
+get_total_sales (Week 8) goes through SalesService.summarize, the same code as
+GET /sales/summary, so the scope checks are the same: a regional manager asking
+for another region gets an error back, never data.
+
+run_sql (Week 9) runs one checked SELECT on v_sales_scoped as readonly_app; see
+app/services/sql_tool.py.
+
+search_docs (Week 10) finds passages in the policy and product documents; see
+app/services/doc_tool.py. The model answers from them, so it has no reply.
 
 The app writes the answer itself (ToolOutcome.reply), so the model is not called
 a second time just to repeat the figure. On a laptop CPU that halves the wait,
@@ -23,9 +29,12 @@ from pydantic import ValidationError
 
 from app.errors import AuthError, NotFoundError
 from app.llm.client import ToolCall
+from app.rag.search import DocHit
 from app.schemas.enums import Region
 from app.schemas.sales import SalesSummaryParams
+from app.services.doc_tool import SEARCH_DOCS_TOOL, DocSearcher, run_search_docs
 from app.services.sales_service import SalesService
+from app.services.sql_tool import RUN_SQL_TOOL, SqlResult, SqlTool
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +78,9 @@ GET_TOTAL_SALES_TOOL: dict[str, Any] = {
         },
     },
 }
-CHAT_TOOLS = [GET_TOTAL_SALES_TOOL]
+# Week 9: the model writes SQL. get_total_sales stays for Week 8's tests and
+# can be offered again by adding it here. Week 10: and searches the documents.
+CHAT_TOOLS = [RUN_SQL_TOOL, SEARCH_DOCS_TOOL]
 
 
 @dataclass(frozen=True)
@@ -79,6 +90,9 @@ class ToolOutcome:
     result: dict[str, Any]  # sent back to the model if it has to answer
     ok: bool
     reply: str | None = None  # the finished answer; None: the model must go on
+    sql_result: SqlResult | None = None  # run_sql: the rows, for the user
+    doc_query: str | None = None  # search_docs: what was searched
+    doc_hits: list[DocHit] | None = None  # search_docs: the passages, for the user
 
 
 def clean_arguments(raw: dict[str, Any]) -> dict[str, str]:
@@ -131,13 +145,26 @@ def total_sales_reply(params: SalesSummaryParams, result: dict[str, Any]) -> str
 
 class ChatTools:
     def __init__(
-        self, sales: SalesService, scope_region: str | None, scope_brand: str | None
+        self,
+        sales: SalesService,
+        scope_region: str | None,
+        scope_brand: str | None,
+        sql: SqlTool | None = None,
+        docs: DocSearcher | None = None,
     ) -> None:
         self._sales = sales
         self._scope_region = scope_region
         self._scope_brand = scope_brand
+        self._sql = sql
+        self._docs = docs
 
-    def run(self, call: ToolCall) -> ToolOutcome:
+    def run(self, call: ToolCall, question: str | None = None) -> ToolOutcome:
+        """Run one tool call. `question` is the user's newest message, which
+        search_docs also searches with."""
+        if call.name == "run_sql" and self._sql is not None:
+            return self._run_sql(call)
+        if call.name == "search_docs" and self._docs is not None:
+            return self._search_docs(call, question)
         if call.name != "get_total_sales":
             return ToolOutcome(
                 label=f"{call.name}()",
@@ -159,6 +186,34 @@ class ChatTools:
             result=result,
             ok=ok,
             reply=reply,
+        )
+
+    def _run_sql(self, call: ToolCall) -> ToolOutcome:
+        assert self._sql is not None
+        outcome = self._sql.run(call.arguments)
+        ran = outcome.result
+        sql = ran.sql if ran else str(call.arguments.get("sql") or "")
+        return ToolOutcome(
+            label="run_sql",
+            arguments={"sql": sql},
+            result=outcome.for_model,
+            ok=ran is not None,
+            reply=outcome.reply,
+            sql_result=ran,
+        )
+
+    def _search_docs(self, call: ToolCall, question: str | None) -> ToolOutcome:
+        assert self._docs is not None
+        outcome = run_search_docs(call.arguments, self._docs, question)
+        arguments = {"query": outcome.query}
+        return ToolOutcome(
+            label=tool_label("search_docs", arguments),
+            arguments=arguments,
+            result=outcome.for_model,
+            ok=outcome.ok,
+            reply=outcome.reply,
+            doc_query=outcome.query if outcome.ok else None,
+            doc_hits=outcome.hits if outcome.ok else None,
         )
 
     def _match_brand(self, brand: str) -> str | None:

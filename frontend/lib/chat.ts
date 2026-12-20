@@ -1,8 +1,21 @@
 import { ApiError, isErrorResponse } from "@/lib/api";
 import { redirectToLogin } from "@/lib/auth";
 import type { components } from "./api-types";
+import type { DocHit } from "./citations";
 
 export type ChatMessage = components["schemas"]["ChatMessage"];
+
+/** A query the assistant ran: shown with its answer (Week 9). */
+export type SqlAnswerData = {
+  sql: string;
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+  row_count: number;
+  duration_ms: number;
+  truncated: boolean; // LIMIT 200 was added and reached: there may be more rows
+  // Two columns, a label and a number: a line over time, bars for names.
+  chart: { kind: "line" | "bar"; x: string; y: string } | null;
+};
 
 /** The events POST /chat streams back (Server-Sent Events). */
 export type ChatEvent =
@@ -21,10 +34,23 @@ export type ChatEvent =
       duration_ms: number;
       llm_calls: number;
       tool_calls: number;
+      // The answer's row in chat_log, for the thumbs up/down (Week 9).
+      // null if it could not be recorded.
+      chat_id?: number | null;
     }
+  | ({ type: "sql_result" } & SqlAnswerData)
+  // search_docs ran (Week 10): every passage found, for the citation chips.
+  | { type: "doc_result"; query: string; hits: DocHit[] }
   | { type: "error"; code: string; message: string };
 
-const EVENT_TYPES = new Set(["token", "tool", "done", "error"]);
+const EVENT_TYPES = new Set([
+  "token",
+  "tool",
+  "sql_result",
+  "doc_result",
+  "done",
+  "error",
+]);
 
 /**
  * Split streamed text into whole events. An event ends with a blank line;

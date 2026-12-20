@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     postgres_host: str = Field("localhost", validation_alias="POSTGRES_HOST")
     postgres_port: int = Field(5432, validation_alias="POSTGRES_PORT")
 
+    # The login the Week 9 SQL tool uses (migration 0007): SELECT on
+    # v_sales_scoped only, 5 s statement timeout. Set its password in .env, then
+    # run scripts/set_readonly_password.py.
+    readonly_app_user: str = Field("readonly_app", validation_alias="READONLY_APP_USER")
+    readonly_app_password: str = Field("", validation_alias="READONLY_APP_PASSWORD")
+
     # Login tokens (Week 7). The secret signs every JWT, so it lives only in .env;
     # there is no default, and the app will not start without a long one.
     jwt_secret: str = Field(min_length=32, validation_alias="JWT_SECRET")
@@ -66,6 +72,19 @@ class Settings(BaseSettings):
         1.0, ge=0, validation_alias="LLM_RETRY_BACKOFF_SECONDS"
     )
 
+    # Documents for questions about policies and products (Week 10). The
+    # embedding model runs in Ollama too; it must give 384 numbers per text,
+    # the size of doc_chunks.embedding (see app/rag/embeddings.py).
+    embed_model: str = Field(
+        "snowflake-arctic-embed:33m", validation_alias="EMBED_MODEL"
+    )
+    docs_dir: Path = Field(
+        REPO_ROOT / "datasets" / "week10" / "week10_documents",
+        validation_alias="DOCS_DIR",
+    )
+    # How many passages the chat's search_docs gets (Task 8 tries 2, 4 and 8).
+    rag_top_k: int = Field(4, ge=1, le=10, validation_alias="RAG_TOP_K")
+
     @property
     def database_url(self) -> URL:
         # URL.create safely escapes special characters such as "@" in the password.
@@ -76,6 +95,13 @@ class Settings(BaseSettings):
             host=self.postgres_host,
             port=self.postgres_port,
             database=self.postgres_db,
+        )
+
+    @property
+    def readonly_database_url(self) -> URL:
+        """Same database, but logged in as readonly_app."""
+        return self.database_url.set(
+            username=self.readonly_app_user, password=self.readonly_app_password
         )
 
 

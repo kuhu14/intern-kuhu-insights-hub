@@ -125,6 +125,55 @@ describe("ChatView", () => {
     expect(screen.queryByText(/Thinking/)).not.toBeInTheDocument();
   });
 
+  it("shows the SQL, the result table and the chart before the answer", async () => {
+    renderChat();
+    await ask("Show monthly net sales for Kesh King");
+
+    stream.push(
+      sse("tool", {
+        name: "run_sql",
+        arguments: {},
+        label: "run_sql",
+        ok: true,
+      }) +
+        sse("sql_result", {
+          sql: "SELECT to_char(invoice_date, 'YYYY-MM') AS month, SUM(net_value) AS net_sales FROM v_sales_scoped GROUP BY 1",
+          columns: ["month", "net_sales"],
+          rows: [
+            ["2026-04", 464383.64],
+            ["2026-05", 539280.42],
+          ],
+          row_count: 2,
+          duration_ms: 15,
+          truncated: false,
+          chart: { kind: "line", x: "month", y: "net_sales" },
+        }),
+    );
+
+    expect(await screen.findByText("SQL used")).toBeInTheDocument();
+    expect(screen.getByText(/SELECT to_char/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("table", { name: /Result of the query: 2 rows/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Apr 2026" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "4,64,383.64" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("figure", { name: "Chart of net sales by month" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Thinking/)).toBeInTheDocument(); // words still to come
+
+    stream.push(sse("token", { text: "Sales peaked in May 2026." }) + DONE);
+    stream.end();
+    const answer = await screen.findByText("Sales peaked in May 2026.");
+    // The words come after the table, as question, SQL, result, explanation.
+    const table = screen.getByRole("table");
+    expect(
+      table.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("Stop cancels the request and keeps the text so far", async () => {
     renderChat();
     await ask("Total sales?");
@@ -232,6 +281,43 @@ describe("ChatView", () => {
     expect(warmUpMock).not.toHaveBeenCalled();
   });
 
+  it("offers thumbs up and down once the answer is done", async () => {
+    renderChat();
+    await ask("What are the total sales in the West?");
+    stream.push(sse("token", { text: "West: ₹18,726,486.86" }));
+    await screen.findByText("West: ₹18,726,486.86");
+    // Not while the answer is still coming.
+    expect(screen.queryByRole("button", { name: "Good answer" })).toBeNull();
+
+    stream.push(sse("done", { input_tokens: 1, output_tokens: 2, chat_id: 7 }));
+    stream.end();
+    const good = await screen.findByRole("button", { name: "Good answer" });
+
+    fetchMock.mockImplementationOnce(async () =>
+      Response.json({ chat_id: 7, rating: "up" }),
+    );
+    await userEvent.click(good);
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe("/api/backend/chat/7/feedback");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ rating: "up" });
+    expect(await screen.findByText("Thanks for the feedback.")).toBeVisible();
+    expect(good).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers no rating when the answer was not recorded", async () => {
+    renderChat();
+    await ask("Hi");
+    stream.push(
+      sse("token", { text: "Hello." }) + sse("done", { chat_id: null }),
+    );
+    stream.end();
+    expect(await screen.findByRole("button", { name: "Send" })).toBeVisible();
+    expect(
+      screen.queryByRole("group", { name: "Rate this answer" }),
+    ).toBeNull();
+  });
+
   it("does not send an empty or too-long message", async () => {
     renderChat();
     const send = screen.getByRole("button", { name: "Send" });
@@ -242,5 +328,100 @@ describe("ChatView", () => {
     expect(send).toBeDisabled();
     expect(screen.getByText(/Too long: 4001 of 4000/)).toBeVisible();
     await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
+  });
+});
+
+// Week 10, Task 6: citation chips and the passage side panel.
+const DAMAGE_TEXT =
+  "Goods damaged in transit must be reported within 7 calendar days of delivery.";
+const DOC_RESULT = sse("doc_result", {
+  query: "damage claim window",
+  hits: [
+    {
+      chunk_id: 17,
+      document: "returns_and_claims_policy",
+      heading: "Damage in transit",
+      chunk_index: 0,
+      text: DAMAGE_TEXT,
+      score: 0.6,
+    },
+    {
+      chunk_id: 18,
+      document: "returns_and_claims_policy",
+      heading: "Approval levels",
+      chunk_index: 0,
+      text: "Up to Rs 25,000: the area sales manager.",
+      score: 0.55,
+    },
+  ],
+});
+
+describe("ChatView citation chips", () => {
+  it("shows a chip for each passage the answer cites, and none for the rest", async () => {
+    renderChat();
+    await ask("What is the damage claim window?");
+    stream.push(
+      DOC_RESULT +
+        sse("token", {
+          text: "7 calendar days [returns_and_claims_policy, Damage in transit].",
+        }) +
+        DONE,
+    );
+    stream.end();
+
+    const sources = await screen.findByRole("list", { name: "Sources" });
+    const chips = Array.from(sources.querySelectorAll("button"));
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent("Damage in transit");
+    expect(chips[0]).toHaveTextContent("Returns and claims policy");
+    expect(screen.queryByText("Approval levels")).not.toBeInTheDocument();
+  });
+
+  it("opens the exact passage in a side panel, and Esc closes it", async () => {
+    renderChat();
+    await ask("What is the damage claim window?");
+    stream.push(
+      DOC_RESULT +
+        sse("token", {
+          text: "7 calendar days.\n\nSources: [returns_and_claims_policy, Damage in transit]",
+        }) +
+        DONE,
+    );
+    stream.end();
+
+    const chip = await screen.findByRole("button", {
+      name: /Damage in transit/,
+    });
+    expect(chip).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(chip);
+
+    const panel = screen.getByRole("dialog", { name: "Damage in transit" });
+    expect(panel).toHaveTextContent(DAMAGE_TEXT);
+    expect(panel).toHaveTextContent(
+      "[returns_and_claims_policy, Damage in transit]",
+    );
+    expect(chip).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(chip).toHaveFocus(); // back where the user was
+  });
+
+  it("shows no chips for an answer that cites nothing it found", async () => {
+    renderChat();
+    await ask("What is the maternity leave policy?");
+    stream.push(
+      DOC_RESULT +
+        sse("token", { text: "I could not find this in the documents." }) +
+        DONE,
+    );
+    stream.end();
+    expect(
+      await screen.findByText("I could not find this in the documents."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Sources" }),
+    ).not.toBeInTheDocument();
   });
 });
