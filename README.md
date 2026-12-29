@@ -3,7 +3,7 @@
 ## Project Goal
 
 A sales analytics web app with login, role-based dashboards and an AI "Ask your data" chat.
-Built with a FastAPI + Postgres backend, a Next.js (TypeScript) frontend, and a Claude-powered query and RAG layer.
+Built with a FastAPI + Postgres backend, a Next.js (TypeScript) frontend, and a query and RAG layer powered by a local LLM running in Ollama.
 All data is synthetic: it mimics Emami's structure (regions, brands, SKUs, distributors) but contains no real company figures.
 
 ## Prerequisites
