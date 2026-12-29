@@ -296,9 +296,34 @@ export interface paths {
      * Chat with the assistant (streamed as Server-Sent Events)
      * @description Send the conversation so far; the reply streams back token by token.
      *
-     *     The model may call get_total_sales, which sees only the user's own data.
+     *     The model may call run_sql, which sees only the user's own data. Each
+     *     answered question is recorded in chat_log; done carries its chat_id.
      */
     post: operations["chat_chat_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/chat/{chat_id}/feedback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Rate an answer: thumbs up or down
+     * @description chat_id comes from the done event. Rating again changes the rating.
+     *
+     *     Only the user who asked can rate an answer: anyone else gets 404, the same
+     *     as for an answer that does not exist, so ids of other users' questions
+     *     cannot be found out.
+     */
+    post: operations["rate_answer_chat__chat_id__feedback_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -367,6 +392,27 @@ export interface components {
      */
     ErrorResponse: {
       error: components["schemas"]["ErrorDetail"];
+    };
+    /** FeedbackOut */
+    FeedbackOut: {
+      /** Chat Id */
+      chat_id: number;
+      /**
+       * Rating
+       * @enum {string}
+       */
+      rating: "up" | "down";
+    };
+    /**
+     * FeedbackRequest
+     * @description Body for POST /chat/{chat_id}/feedback: the user's thumbs up or down.
+     */
+    FeedbackRequest: {
+      /**
+       * Rating
+       * @enum {string}
+       */
+      rating: "up" | "down";
     };
     /**
      * GroupBy
@@ -1360,7 +1406,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description SSE events: token (a piece of the reply) and tool (a tool was used), then done (token counts and time) or error */
+      /** @description SSE events: token (a piece of the reply), tool (a tool was used) and sql_result (a query ran), then done (token counts, time and the chat_id to rate) or error */
       200: {
         headers: {
           [name: string]: unknown;
@@ -1380,6 +1426,68 @@ export interface operations {
       };
       /** @description Not allowed for this user */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  rate_answer_chat__chat_id__feedback_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        chat_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FeedbackRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FeedbackOut"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
         headers: {
           [name: string]: unknown;
         };

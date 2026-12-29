@@ -46,6 +46,21 @@ describe("splitEvents", () => {
     });
   });
 
+  it("reads a sql_result event with its rows and chart", () => {
+    const data = {
+      sql: "SELECT region, SUM(net_value) AS net FROM v_sales_scoped",
+      columns: ["region", "net"],
+      rows: [["West", 12445272.73]],
+      row_count: 1,
+      duration_ms: 12,
+      truncated: false,
+      chart: null,
+    };
+    expect(splitEvents(sse("sql_result", data)).events).toEqual([
+      { type: "sql_result", ...data },
+    ]);
+  });
+
   it("skips events it does not know", () => {
     expect(splitEvents(sse("ping", {})).events).toEqual([]);
   });
