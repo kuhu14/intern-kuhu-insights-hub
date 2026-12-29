@@ -10,13 +10,15 @@ vi.mock("next/navigation", () => ({
 }));
 
 let loginStatus: number;
+let loginBody: string | null;
 
 beforeEach(() => {
   loginStatus = 204;
+  loginBody = null;
   vi.mocked(goTo).mockClear();
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(null, { status: loginStatus })),
+    vi.fn(async () => new Response(loginBody, { status: loginStatus })),
   );
 });
 
@@ -62,5 +64,25 @@ describe("LoginForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(goTo).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Log in" })).toBeEnabled();
+  });
+
+  it("says a new account is waiting for approval", async () => {
+    loginStatus = 403;
+    loginBody = JSON.stringify({
+      error: { code: "ACCOUNT_PENDING", message: "pending" },
+    });
+    await logIn("/login");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "waiting for an admin to approve it",
+    );
+  });
+
+  it("confirms a sign-up and fills in the new username", () => {
+    window.history.replaceState(null, "", "/login?registered=asha_rao");
+    render(<LoginForm />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Account created");
+    expect(screen.getByLabelText("Username")).toHaveValue("asha_rao");
   });
 });

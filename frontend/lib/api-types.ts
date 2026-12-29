@@ -47,6 +47,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/register": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create an account (waits for an admin's approval)
+     * @description Every new account is a **viewer** with status **pending**: it cannot log
+     *     in (403 ACCOUNT_PENDING) until an admin sets it to active on the Users page,
+     *     and the admin decides what it sees. The caller cannot choose a role or scope.
+     *
+     *     The password needs at least 12 characters and must not contain the
+     *     username. 5 sign-ups per hour from one address, then 429.
+     */
+    post: operations["register_auth_register_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/me": {
     parameters: {
       query?: never;
@@ -496,6 +521,40 @@ export interface components {
      * @enum {string}
      */
     Region: "East" | "North" | "South" | "West";
+    /**
+     * RegisterRequest
+     * @description Body for POST /auth/register. The role and scope are not the caller's to
+     *     choose: every new account is a viewer, pending until an admin approves it.
+     */
+    RegisterRequest: {
+      /**
+       * Username
+       * @description Letters, digits and _; stored in lower case
+       * @example new_analyst
+       */
+      username: string;
+      /**
+       * Full Name
+       * @example Asha Rao
+       */
+      full_name: string;
+      /**
+       * Email
+       * @example asha.rao@example.com
+       */
+      email: string;
+      /** Password */
+      password: string;
+    };
+    /** RegisterResponse */
+    RegisterResponse: {
+      user: components["schemas"]["UserOut"];
+      /**
+       * Message
+       * @example Account created. An admin must approve it.
+       */
+      message: string;
+    };
     /** SaleItem */
     SaleItem: {
       /** Invoice No */
@@ -654,9 +713,10 @@ export interface components {
       brand_scope: string | null;
       /**
        * Status
+       * @description pending = registered on /register, waiting for an admin
        * @enum {string}
        */
-      status: "active" | "disabled";
+      status: "active" | "disabled" | "pending";
     };
   };
   responses: never;
@@ -737,6 +797,57 @@ export interface operations {
         };
       };
       /** @description Too many failed logins */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  register_auth_register_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RegisterRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RegisterResponse"];
+        };
+      };
+      /** @description The username or email is already registered */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Too many sign-ups */
       429: {
         headers: {
           [name: string]: unknown;

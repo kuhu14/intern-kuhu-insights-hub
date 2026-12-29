@@ -20,7 +20,7 @@ export function safeNextPath(next: string | null): string {
 /** Go to /login, then come back to this page after logging in. */
 export function redirectToLogin(): void {
   const { pathname, search } = window.location;
-  if (pathname === "/login") return;
+  if (pathname === "/login" || pathname === "/register") return;
   const here = pathname + search;
   goTo(here === "/" ? "/login" : `/login?next=${encodeURIComponent(here)}`);
 }

@@ -8,8 +8,8 @@ export default function UsersPage() {
     <>
       <h1 className="text-2xl font-semibold">Users</h1>
       <p className="mt-2 max-w-prose text-slate-700">
-        A disabled user is logged out on their next request and cannot log in
-        again until enabled.
+        People who sign up on the register page wait here until you approve
+        them. A disabled user is logged out on their next request.
       </p>
       <UsersView />
     </>

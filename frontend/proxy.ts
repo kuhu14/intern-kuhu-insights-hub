@@ -19,7 +19,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every page except /login. Not the /api route handlers (they answer 401
-  // themselves) and not Next.js files or the favicon.
-  matcher: ["/((?!login|api|_next/static|_next/image|favicon.ico).*)"],
+  // Every page except /login and /register. Not the /api route handlers (they
+  // answer 401 themselves) and not Next.js files or the favicon.
+  matcher: ["/((?!login|register|api|_next/static|_next/image|favicon.ico).*)"],
 };
