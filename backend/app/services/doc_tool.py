@@ -144,9 +144,7 @@ def amount_checks(question: str, hits: list[DocHit]) -> list[str]:
                 relation = (
                     "less than"
                     if value < limit
-                    else "more than"
-                    if value > limit
-                    else "equal to"
+                    else "more than" if value > limit else "equal to"
                 )
                 line = (
                     f"{written} (in the question) is {relation} "

@@ -62,8 +62,7 @@ def upgrade() -> None:
             "'python -m alembic upgrade head' again (see the README, Week 10)."
         )
 
-    op.execute(
-        f"""
+    op.execute(f"""
         CREATE TABLE doc_chunks (
             chunk_id     bigint GENERATED ALWAYS AS IDENTITY,
             strategy     varchar(10) NOT NULL DEFAULT 'heading',
@@ -83,8 +82,7 @@ def upgrade() -> None:
             CONSTRAINT ck_doc_chunks_token_count_positive CHECK (token_count > 0),
             CONSTRAINT ck_doc_chunks_chunk_index_not_negative CHECK (chunk_index >= 0)
         )
-        """
-    )
+        """)
     # Nearest chunks by cosine distance (embedding <=> query).
     op.execute(
         "CREATE INDEX ix_doc_chunks_embedding ON doc_chunks "

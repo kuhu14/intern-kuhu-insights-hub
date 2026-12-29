@@ -50,15 +50,13 @@ ABSTAINS = re.compile(
     re.IGNORECASE,
 )
 
-STOP_WORDS = frozenset(
-    """
+STOP_WORDS = frozenset("""
     about above after also and any are been before being both but can could
     does each for from have into its more must not only other per should such
     than that the their them then there these they this those through under
     until when where which while will with within without would your you
     what how why who whom whose shall may might yes
-    """.split()
-)
+    """.split())
 WORD = re.compile(r"\d[\d,]*(?:\.\d+)?|[a-z]{4,}")
 
 

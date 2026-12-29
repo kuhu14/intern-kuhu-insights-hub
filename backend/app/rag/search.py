@@ -48,21 +48,18 @@ CANDIDATES = 20  # chunks taken from each list before they are fused
 
 Mode = Literal["hybrid", "cosine"]
 
-COSINE = text(
-    """
+COSINE = text("""
     SELECT chunk_id, doc_name, heading, chunk_index, text,
            1 - (embedding <=> CAST(:query AS vector)) AS score
     FROM doc_chunks
     WHERE strategy = :strategy
     ORDER BY embedding <=> CAST(:query AS vector), chunk_id
     LIMIT :k
-    """
-)
+    """)
 
 # The keyword query matches any word: plainto_tsquery joins the words with &
 # (all of them), which is turned into | (any of them).
-HYBRID = text(
-    """
+HYBRID = text("""
     WITH by_meaning AS (
         SELECT chunk_id,
                1 - (embedding <=> CAST(:query AS vector)) AS score,
@@ -102,8 +99,7 @@ HYBRID = text(
     FROM fused JOIN doc_chunks AS c USING (chunk_id)
     ORDER BY fused.fused DESC, score DESC, c.chunk_id
     LIMIT :k
-    """
-)
+    """)
 
 
 @dataclass(frozen=True)

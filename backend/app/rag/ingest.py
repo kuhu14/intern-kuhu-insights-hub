@@ -67,8 +67,7 @@ def _check_unique(chunks: Iterable[Chunk]) -> None:
         seen.add(_key(chunk))
 
 
-UPSERT = text(
-    """
+UPSERT = text("""
     INSERT INTO doc_chunks
         (strategy, doc_name, heading, chunk_index, text, token_count,
          embedding, content_hash)
@@ -81,8 +80,7 @@ UPSERT = text(
         embedding = EXCLUDED.embedding,
         content_hash = EXCLUDED.content_hash,
         updated_at = now()
-    """
-)
+    """)
 
 
 def ingest(
