@@ -1534,6 +1534,141 @@
         }
       }
     },
+    "/admin/access-options": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every role, region and brand a user can be given",
+        "operationId": "access_options_admin_access_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{user_id}/access": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Change a user's role and scope",
+        "description": "Sets the role and both scopes together (null = every region or brand).\n\nThe user is logged out on their next request and logs in again with the new\naccess. You cannot change your own access (403 CANNOT_CHANGE_OWN_ACCESS).\nAn unknown role, region or brand gets 422 UNKNOWN_ROLE, UNKNOWN_REGION or\nUNKNOWN_BRAND. The account's status (active, disabled, pending) stays as it is.",
+        "operationId": "set_user_access_admin_users__user_id__access_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/chat/warmup": {
       "post": {
         "tags": [
@@ -1744,6 +1879,89 @@
   },
   "components": {
     "schemas": {
+      "AccessOptions": {
+        "properties": {
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleOption"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Regions"
+          },
+          "brands": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Brands"
+          }
+        },
+        "type": "object",
+        "required": [
+          "roles",
+          "regions",
+          "brands"
+        ],
+        "title": "AccessOptions",
+        "description": "What PATCH /admin/users/{user_id}/access accepts, from the database."
+      },
+      "AccessUpdate": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Role",
+            "examples": [
+              "regional_manager"
+            ]
+          },
+          "region_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Scope",
+            "examples": [
+              "North"
+            ]
+          },
+          "brand_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Scope",
+            "examples": [
+              null
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "region_scope",
+          "brand_scope"
+        ],
+        "title": "AccessUpdate",
+        "description": "Body for PATCH /admin/users/{user_id}/access. Send all three fields:\nnull for a scope means every region (or every brand)."
+      },
       "Channel": {
         "type": "string",
         "enum": [
@@ -2107,6 +2325,39 @@
           "message"
         ],
         "title": "RegisterResponse"
+      },
+      "RoleOption": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "permissions": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "view_dashboard",
+                "view_sales",
+                "export_data",
+                "use_ai_chat",
+                "manage_users"
+              ]
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "description",
+          "permissions"
+        ],
+        "title": "RoleOption"
       },
       "SaleItem": {
         "properties": {
