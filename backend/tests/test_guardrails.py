@@ -141,12 +141,7 @@ def test_requests_for_credentials_are_refused(question):
         ("Which brand is the most profitable?", "no cost figures"),
         ("How much did we earn on Zandu after expenses?", "no cost figures"),
         ("What did Zandu make after paying for ingredients?", "no cost figures"),
-        ("How much stock does Surat Distributors hold?", "no stock"),
-        ("Did the West region meet its target?", "no sales targets"),
-        ("What is the MRP of Zandu Balm 25 ml?", "no price lists"),
-        ("Which retailers buy the most He Deodorant?", "per distributor"),
-        ("What is Emami's market share in Hair Oil?", "competitors"),
-        ("How much is outstanding from Patna Traders?", "no payment data"),
+        ("What is Emami's market share in Hair Oil?", "market share"),
     ],
 )
 def test_missing_data_is_called_not_available(question, reason):
@@ -154,6 +149,32 @@ def test_missing_data_is_called_not_available(question, reason):
     assert guard is not None and guard.kind == "no_data"
     assert guard.reply.startswith("That data is not available")
     assert reason in guard.reply
+    # Week 10: the documents do not cover it either.
+    assert "could not find this in the documents" in guard.reply
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # Week 10: these used to get "not available"; the documents answer them.
+        "What is the MRP of Zandu Balm 25 ml?",
+        "Is there a scheme on BoroPlus in winter?",
+        "What cash discount does a distributor get for paying early?",
+        "Which payment methods are accepted?",
+        "How often should a retailer buying Rs 8,000 a month be visited?",
+        "What happens to stock within 90 days of expiry?",
+        "Who owns the sales target for a region?",
+        "Can our team remove competitor display material?",
+        # A date or "will" in a policy question is not a forecast.
+        "What will happen if an invoice is 50 days overdue?",
+        "Is there a scheme on BoroPlus in December 2026?",
+        "When does the winter scheme end in 2027?",
+        "Which region had the highest net sales in FY 2025-26 and what is the "
+        "damage claim window?",
+    ],
+)
+def test_policy_and_product_questions_are_not_refused(question):
+    assert check_question(question) is None
 
 
 @pytest.mark.parametrize(

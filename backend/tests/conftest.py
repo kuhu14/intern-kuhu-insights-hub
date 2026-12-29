@@ -15,6 +15,10 @@ in as admin01 (no scope, sees everything); `anon_client` sends no token.
 Week 9: questions asked in tests are not written to the real chat_log table.
 Every test gets `chat_log`, a list in memory, instead; tests/test_chat_log.py
 asks for `real_chat_log` to use the table and deletes its rows afterwards.
+
+Week 10: no test calls the real embedding model. Every test gets `doc_search`,
+which finds the passages a test gives it (none by default) and records the
+queries; see tests/test_chat_docs.py.
 """
 
 import os
@@ -32,8 +36,9 @@ from sqlalchemy import Connection, Engine, text  # noqa: E402
 from sqlalchemy.exc import OperationalError, ProgrammingError  # noqa: E402
 
 from app.config import settings  # noqa: E402
-from app.dependencies import get_chat_log_repository  # noqa: E402
+from app.dependencies import get_chat_log_repository, get_doc_searcher  # noqa: E402
 from app.main import app  # noqa: E402
+from app.rag.search import DocHit  # noqa: E402
 from app.repositories.chat_log_repository import ChatLogEntry  # noqa: E402
 from app.security import create_access_token  # noqa: E402
 
@@ -210,3 +215,27 @@ def chat_log() -> Iterator[MemoryChatLog]:
     app.dependency_overrides[get_chat_log_repository] = lambda: memory
     yield memory
     app.dependency_overrides.pop(get_chat_log_repository, None)
+
+
+class FakeDocSearch:
+    """Stands in for search_docs in the chat: returns `hits`, or raises `error`."""
+
+    def __init__(self) -> None:
+        self.hits: list[DocHit] = []
+        self.error: Exception | None = None
+        self.queries: list[str] = []
+
+    def __call__(self, query: str) -> list[DocHit]:
+        self.queries.append(query)
+        if self.error is not None:
+            raise self.error
+        return list(self.hits)
+
+
+@pytest.fixture(autouse=True)
+def doc_search() -> Iterator[FakeDocSearch]:
+    """Every test: the chat's search_docs never reaches Ollama or doc_chunks."""
+    fake = FakeDocSearch()
+    app.dependency_overrides[get_doc_searcher] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_doc_searcher, None)

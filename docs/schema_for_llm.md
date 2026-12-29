@@ -73,7 +73,7 @@ One row is one invoice line: one product sold to, or returned by, one distributo
 
 ### Not in the data
 
-Cost, profit, margin, MRP or price lists, stock, targets, budgets, forecasts, discounts, payments, retailers, shoppers, competitors and employees. For these, say that the data is not available. Never estimate a figure, and never give a figure for a date after the data ends.
+Cost, profit, margin, MRP or price lists, stock, targets, budgets, forecasts, discounts, payments, retailers, shoppers, competitors and employees. The sales data has no figures for these: never write a query for them, never estimate a figure, and never give a figure for a date after the data ends. Policy and product questions about some of them (an MRP, a scheme, credit or payment terms) are answered from the documents with search_docs.
 
 <!-- llm:end -->
 

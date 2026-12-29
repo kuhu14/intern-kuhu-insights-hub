@@ -72,6 +72,19 @@ class Settings(BaseSettings):
         1.0, ge=0, validation_alias="LLM_RETRY_BACKOFF_SECONDS"
     )
 
+    # Documents for questions about policies and products (Week 10). The
+    # embedding model runs in Ollama too; it must give 384 numbers per text,
+    # the size of doc_chunks.embedding (see app/rag/embeddings.py).
+    embed_model: str = Field(
+        "snowflake-arctic-embed:33m", validation_alias="EMBED_MODEL"
+    )
+    docs_dir: Path = Field(
+        REPO_ROOT / "datasets" / "week10" / "week10_documents",
+        validation_alias="DOCS_DIR",
+    )
+    # How many passages the chat's search_docs gets (Task 8 tries 2, 4 and 8).
+    rag_top_k: int = Field(4, ge=1, le=10, validation_alias="RAG_TOP_K")
+
     @property
     def database_url(self) -> URL:
         # URL.create safely escapes special characters such as "@" in the password.

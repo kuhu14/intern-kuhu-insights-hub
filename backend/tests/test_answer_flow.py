@@ -62,7 +62,9 @@ def test_system_prompt_has_the_schema_first_and_the_user_last(
         "You are talking to"
     )
     assert system.rstrip().endswith("Their data access: North region only, all brands.")
-    assert [t["function"]["name"] for t in fake_llm.tools_sent[0]] == ["run_sql"]
+    # Week 10: and search_docs, for the policy and product documents.
+    names = [t["function"]["name"] for t in fake_llm.tools_sent[0]]
+    assert names == ["run_sql", "search_docs"]
 
 
 # ---------- the chart ----------

@@ -330,3 +330,98 @@ describe("ChatView", () => {
     await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
   });
 });
+
+// Week 10, Task 6: citation chips and the passage side panel.
+const DAMAGE_TEXT =
+  "Goods damaged in transit must be reported within 7 calendar days of delivery.";
+const DOC_RESULT = sse("doc_result", {
+  query: "damage claim window",
+  hits: [
+    {
+      chunk_id: 17,
+      document: "returns_and_claims_policy",
+      heading: "Damage in transit",
+      chunk_index: 0,
+      text: DAMAGE_TEXT,
+      score: 0.6,
+    },
+    {
+      chunk_id: 18,
+      document: "returns_and_claims_policy",
+      heading: "Approval levels",
+      chunk_index: 0,
+      text: "Up to Rs 25,000: the area sales manager.",
+      score: 0.55,
+    },
+  ],
+});
+
+describe("ChatView citation chips", () => {
+  it("shows a chip for each passage the answer cites, and none for the rest", async () => {
+    renderChat();
+    await ask("What is the damage claim window?");
+    stream.push(
+      DOC_RESULT +
+        sse("token", {
+          text: "7 calendar days [returns_and_claims_policy, Damage in transit].",
+        }) +
+        DONE,
+    );
+    stream.end();
+
+    const sources = await screen.findByRole("list", { name: "Sources" });
+    const chips = Array.from(sources.querySelectorAll("button"));
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent("Damage in transit");
+    expect(chips[0]).toHaveTextContent("Returns and claims policy");
+    expect(screen.queryByText("Approval levels")).not.toBeInTheDocument();
+  });
+
+  it("opens the exact passage in a side panel, and Esc closes it", async () => {
+    renderChat();
+    await ask("What is the damage claim window?");
+    stream.push(
+      DOC_RESULT +
+        sse("token", {
+          text: "7 calendar days.\n\nSources: [returns_and_claims_policy, Damage in transit]",
+        }) +
+        DONE,
+    );
+    stream.end();
+
+    const chip = await screen.findByRole("button", {
+      name: /Damage in transit/,
+    });
+    expect(chip).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(chip);
+
+    const panel = screen.getByRole("dialog", { name: "Damage in transit" });
+    expect(panel).toHaveTextContent(DAMAGE_TEXT);
+    expect(panel).toHaveTextContent(
+      "[returns_and_claims_policy, Damage in transit]",
+    );
+    expect(chip).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(chip).toHaveFocus(); // back where the user was
+  });
+
+  it("shows no chips for an answer that cites nothing it found", async () => {
+    renderChat();
+    await ask("What is the maternity leave policy?");
+    stream.push(
+      DOC_RESULT +
+        sse("token", { text: "I could not find this in the documents." }) +
+        DONE,
+    );
+    stream.end();
+    expect(
+      await screen.findByText("I could not find this in the documents."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Sources" }),
+    ).not.toBeInTheDocument();
+  });
+});
