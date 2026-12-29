@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { EditAccessDialog } from "@/components/EditAccessDialog";
 import { useSession } from "@/components/SessionContext";
 import { api, ApiError, type User, type UserStatus } from "@/lib/api";
 import { useApiData } from "@/lib/useApiData";
@@ -40,13 +41,40 @@ const DONE: Record<UserStatus, string> = {
 
 /**
  * Every user (needs manage_users). Sign-ups waiting for approval come first,
- * with Approve and Reject; everyone else has Enable or Disable.
+ * with Approve and Reject; everyone else has Enable or Disable. Edit access
+ * opens a dialog to set the role, region and brand.
  */
 export function UsersView() {
   const session = useSession();
   const { state, retry } = useApiData("users", api.users);
+  // After a change the list loads again. Keep showing the last one meanwhile,
+  // so the table does not flicker and the focused button stays where it is.
+  const [shown, setShown] = useState<User[] | null>(null);
+  if (state.status === "ready" && state.data !== shown) setShown(state.data);
+  const users = state.status === "ready" ? state.data : shown;
   const [message, setMessage] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
+  const options = useApiData("access-options", api.accessOptions);
+  const [editing, setEditing] = useState<User | null>(null);
+  // The Edit button that opened the dialog gets the focus back afterwards.
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+
+  function openEditor(user: User, button: HTMLButtonElement) {
+    openerRef.current = button;
+    setMessage("");
+    setEditing(user);
+  }
+
+  function closeEditor() {
+    setEditing(null);
+    openerRef.current?.focus();
+  }
+
+  function accessSaved(user: User) {
+    setMessage(`${user.username}'s access was saved.`);
+    closeEditor();
+    retry();
+  }
 
   async function setStatus(user: User, status: "active" | "disabled") {
     setBusyId(user.user_id);
@@ -71,23 +99,23 @@ export function UsersView() {
     setBusyId(null);
   }
 
-  if (state.status === "loading") {
+  if (users === null && state.status === "loading") {
     return (
       <p role="status" className="mt-4">
         Loading users...
       </p>
     );
   }
-  if (state.status === "error") {
+  if (users === null || state.status === "error") {
     return (
       <p role="alert" className="mt-4 font-medium text-red-700">
-        {state.message}
+        {state.status === "error" ? state.message : "Could not load users."}
       </p>
     );
   }
 
-  const pendingUsers = state.data.filter((user) => user.status === "pending");
-  const otherUsers = state.data.filter((user) => user.status !== "pending");
+  const pendingUsers = users.filter((user) => user.status === "pending");
+  const otherUsers = users.filter((user) => user.status !== "pending");
   const activeCount = otherUsers.filter((u) => u.status === "active").length;
 
   return (
@@ -112,8 +140,9 @@ export function UsersView() {
             Waiting for approval ({pendingUsers.length})
           </h2>
           <p className="mt-1 max-w-prose text-sm text-slate-700">
-            Approving makes the account an active viewer that sees all regions
-            and brands. Reject anyone you do not recognise.
+            A new account is a viewer that sees all regions and brands. Use Edit
+            access to narrow that before you approve it, and reject anyone you
+            do not recognise.
           </p>
           <ul className="mt-3 flex flex-col gap-2">
             {pendingUsers.map((user) => (
@@ -132,7 +161,18 @@ export function UsersView() {
                     {user.email}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={
+                      busyId !== null || options.state.status !== "ready"
+                    }
+                    aria-label={`Edit access for ${user.username}`}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-100 disabled:opacity-60"
+                    onClick={(event) => openEditor(user, event.currentTarget)}
+                  >
+                    Edit access
+                  </button>
                   <button
                     type="button"
                     disabled={busyId !== null}
@@ -219,17 +259,33 @@ export function UsersView() {
                     <StatusBadge status={user.status} />
                   </td>
                   <td className="px-3 py-2.5 text-right sm:px-4">
-                    {/* The API also refuses to let you disable yourself. */}
+                    {/* The API also refuses to let you disable yourself or
+                        change your own access. */}
                     {isSelf ? null : (
-                      <button
-                        type="button"
-                        disabled={busyId !== null}
-                        aria-label={`${next === "disabled" ? "Disable" : "Enable"} ${user.username}`}
-                        className="rounded-lg border border-slate-300 px-3 py-1 hover:bg-slate-100 disabled:opacity-60"
-                        onClick={() => setStatus(user, next)}
-                      >
-                        {next === "disabled" ? "Disable" : "Enable"}
-                      </button>
+                      <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:justify-end sm:gap-2">
+                        <button
+                          type="button"
+                          disabled={
+                            busyId !== null || options.state.status !== "ready"
+                          }
+                          aria-label={`Edit access for ${user.username}`}
+                          className="rounded-lg border border-slate-300 px-3 py-1 whitespace-nowrap hover:bg-slate-100 disabled:opacity-60"
+                          onClick={(event) =>
+                            openEditor(user, event.currentTarget)
+                          }
+                        >
+                          Edit access
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          aria-label={`${next === "disabled" ? "Disable" : "Enable"} ${user.username}`}
+                          className="rounded-lg border border-slate-300 px-3 py-1 hover:bg-slate-100 disabled:opacity-60"
+                          onClick={() => setStatus(user, next)}
+                        >
+                          {next === "disabled" ? "Disable" : "Enable"}
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -238,6 +294,15 @@ export function UsersView() {
           </tbody>
         </table>
       </div>
+
+      {editing && options.state.status === "ready" ? (
+        <EditAccessDialog
+          user={editing}
+          options={options.state.data}
+          onClose={closeEditor}
+          onSaved={accessSaved}
+        />
+      ) : null}
     </div>
   );
 }

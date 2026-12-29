@@ -288,6 +288,48 @@ export interface paths {
     patch: operations["set_user_status_admin_users__user_id__status_patch"];
     trace?: never;
   };
+  "/admin/access-options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Every role, region and brand a user can be given */
+    get: operations["access_options_admin_access_options_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/users/{user_id}/access": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change a user's role and scope
+     * @description Sets the role and both scopes together (null = every region or brand).
+     *
+     *     The user is logged out on their next request and logs in again with the new
+     *     access. You cannot change your own access (403 CANNOT_CHANGE_OWN_ACCESS).
+     *     An unknown role, region or brand gets 422 UNKNOWN_ROLE, UNKNOWN_REGION or
+     *     UNKNOWN_BRAND. The account's status (active, disabled, pending) stays as it is.
+     */
+    patch: operations["set_user_access_admin_users__user_id__access_patch"];
+    trace?: never;
+  };
   "/chat/warmup": {
     parameters: {
       query?: never;
@@ -360,6 +402,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /**
+     * AccessOptions
+     * @description What PATCH /admin/users/{user_id}/access accepts, from the database.
+     */
+    AccessOptions: {
+      /** Roles */
+      roles: components["schemas"]["RoleOption"][];
+      /** Regions */
+      regions: string[];
+      /** Brands */
+      brands: string[];
+    };
+    /**
+     * AccessUpdate
+     * @description Body for PATCH /admin/users/{user_id}/access. Send all three fields:
+     *     null for a scope means every region (or every brand).
+     */
+    AccessUpdate: {
+      /**
+       * Role
+       * @example regional_manager
+       */
+      role: string;
+      /**
+       * Region Scope
+       * @example North
+       */
+      region_scope: string | null;
+      /**
+       * Brand Scope
+       * @example null
+       */
+      brand_scope: string | null;
+    };
     /**
      * Channel
      * @enum {string}
@@ -554,6 +630,21 @@ export interface components {
        * @example Account created. An admin must approve it.
        */
       message: string;
+    };
+    /** RoleOption */
+    RoleOption: {
+      /** Role */
+      role: string;
+      /** Description */
+      description: string;
+      /** Permissions */
+      permissions: (
+        | "view_dashboard"
+        | "view_sales"
+        | "export_data"
+        | "use_ai_chat"
+        | "manage_users"
+      )[];
     };
     /** SaleItem */
     SaleItem: {
@@ -1408,6 +1499,106 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["StatusUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UserOut"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  access_options_admin_access_options_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccessOptions"];
+        };
+      };
+      /** @description Missing, expired or invalid token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed for this user */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  set_user_access_admin_users__user_id__access_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        user_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AccessUpdate"];
       };
     };
     responses: {
