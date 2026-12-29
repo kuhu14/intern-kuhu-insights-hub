@@ -100,6 +100,68 @@
         }
       }
     },
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Create an account (waits for an admin's approval)",
+        "description": "Every new account is a **viewer** with status **pending**: it cannot log\nin (403 ACCOUNT_PENDING) until an admin sets it to active on the Users page,\nand the admin decides what it sees. The caller cannot choose a role or scope.\n\nThe password needs at least 12 characters and must not contain the\nusername. 5 sign-ups per hour from one address, then 429.",
+        "operationId": "register_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The username or email is already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-ups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/me": {
       "get": {
         "tags": [
@@ -1978,6 +2040,74 @@
         ],
         "title": "Region"
       },
+      "RegisterRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9_]+$",
+            "title": "Username",
+            "description": "Letters, digits and _; stored in lower case",
+            "examples": [
+              "new_analyst"
+            ]
+          },
+          "full_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Full Name",
+            "examples": [
+              "Asha Rao"
+            ]
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Email",
+            "examples": [
+              "asha.rao@example.com"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 12,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "username",
+          "full_name",
+          "email",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "description": "Body for POST /auth/register. The role and scope are not the caller's to\nchoose: every new account is a viewer, pending until an admin approves it."
+      },
+      "RegisterResponse": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "examples": [
+              "Account created. An admin must approve it."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "message"
+        ],
+        "title": "RegisterResponse"
+      },
       "SaleItem": {
         "properties": {
           "invoice_no": {
@@ -2294,9 +2424,11 @@
             "type": "string",
             "enum": [
               "active",
-              "disabled"
+              "disabled",
+              "pending"
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "pending = registered on /register, waiting for an admin"
           }
         },
         "type": "object",

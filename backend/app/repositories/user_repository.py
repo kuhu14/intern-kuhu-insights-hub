@@ -5,7 +5,8 @@ Users always come from Postgres, whichever sales repository (file or postgres) r
 
 from dataclasses import dataclass
 
-from sqlalchemy import Engine, Select, func, select, update
+from sqlalchemy import Engine, Select, func, insert, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import RolePermission, User
@@ -83,6 +84,51 @@ class UserRepository:
     def get_by_id(self, user_id: int) -> UserRecord | None:
         return self._get(User.user_id == user_id)
 
+    def username_or_email_taken(self, username: str, email: str) -> bool:
+        """True if any user has this username or email, ignoring case."""
+        with Session(self._engine) as session:
+            found = session.execute(
+                select(User.user_id)
+                .where(
+                    or_(
+                        func.lower(User.username) == username.lower(),
+                        func.lower(User.email) == email.lower(),
+                    )
+                )
+                .limit(1)
+            ).first()
+        return found is not None
+
+    def create_pending_viewer(
+        self, username: str, full_name: str, email: str, password_hash: str
+    ) -> UserRecord | None:
+        """Add a self-registered user: role viewer, no scope, status pending.
+
+        None if the username or email was taken in the meantime (the unique
+        constraints, for two sign-ups at the same moment).
+        """
+        with Session(self._engine) as session:
+            try:
+                user_id = session.execute(
+                    insert(User)
+                    .values(
+                        username=username,
+                        full_name=full_name,
+                        email=email,
+                        role="viewer",
+                        region_scope=None,
+                        brand_scope=None,
+                        status="pending",
+                        password_hash=password_hash,
+                    )
+                    .returning(User.user_id)
+                ).scalar_one()
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                return None
+        return self.get_by_id(user_id)
+
     def list_users(self) -> list[UserRecord]:
         """Every user, by user_id."""
         with Session(self._engine) as session:
@@ -90,7 +136,8 @@ class UserRepository:
         return [_to_record(row.User, row.RolePermission) for row in rows]
 
     def set_status(self, user_id: int, status: str) -> UserRecord | None:
-        """Set a user to active or disabled. None if there is no such user."""
+        """Set a user to active or disabled (approving a pending one makes it
+        active). None if there is no such user."""
         with Session(self._engine) as session:
             result = session.execute(
                 update(User).where(User.user_id == user_id).values(status=status)

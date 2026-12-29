@@ -15,7 +15,7 @@ from app.repositories.user_repository import UserRecord, UserRepository
 from app.schemas.auth import Permission
 from app.security import read_access_token
 from app.services.admin_service import AdminService
-from app.services.auth_service import AuthService, login_limiter
+from app.services.auth_service import AuthService, login_limiter, register_limiter
 from app.services.doc_tool import DocSearcher
 from app.services.sales_service import SalesService
 
@@ -48,7 +48,7 @@ def get_doc_searcher() -> DocSearcher:
 def get_auth_service(
     users: Annotated[UserRepository, Depends(get_user_repository)],
 ) -> AuthService:
-    return AuthService(users, login_limiter)
+    return AuthService(users, login_limiter, register_limiter)
 
 
 def get_current_user(

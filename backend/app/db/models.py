@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -131,11 +132,18 @@ class User(Base):
 
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("status IN ('active', 'disabled')", name="status_valid"),
+        CheckConstraint(
+            "status IN ('active', 'disabled', 'pending')", name="status_valid"
+        ),
     )
 
-    # The id from the users sheet (rm_north = 3), so it is not generated.
-    user_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    # Seeded users keep the id from the users sheet (rm_north = 3); accounts
+    # made on /register get the next one from users_user_id_seq (migration 0010).
+    user_id: Mapped[int] = mapped_column(
+        primary_key=True,
+        autoincrement=False,
+        server_default=text("nextval('users_user_id_seq')"),
+    )
     username: Mapped[str] = mapped_column(String(50), unique=True)
     full_name: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(255), unique=True)
@@ -143,6 +151,7 @@ class User(Base):
     # NULL = sees every region / brand. Otherwise it must name a real one.
     region_scope: Mapped[str | None] = mapped_column(ForeignKey("regions.region_name"))
     brand_scope: Mapped[str | None] = mapped_column(ForeignKey("brands.brand_name"))
+    # active, disabled, or pending: registered on /register, waiting for an admin.
     status: Mapped[str] = mapped_column(String(10), server_default="active")
     password_hash: Mapped[str] = mapped_column(String(255))
     # Raised by a database trigger whenever the user or their role changes
