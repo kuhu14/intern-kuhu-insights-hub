@@ -17,6 +17,15 @@ class NotFoundError(Exception):
         self.message = message
 
 
+class InvalidValueError(Exception):
+    """A request names something that does not exist, such as an unknown role (422)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
 class AuthError(Exception):
     """A login or access problem: 401 (who are you?), 403 (not allowed) or 429."""
 
@@ -50,6 +59,12 @@ def error_response(
 
 async def not_found_handler(request: Request, exc: NotFoundError) -> JSONResponse:
     return error_response(404, exc.code, exc.message)
+
+
+async def invalid_value_handler(
+    request: Request, exc: InvalidValueError
+) -> JSONResponse:
+    return error_response(422, exc.code, exc.message)
 
 
 async def auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
@@ -86,6 +101,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotFoundError, not_found_handler)
     app.add_exception_handler(AuthError, auth_error_handler)
+    app.add_exception_handler(InvalidValueError, invalid_value_handler)
     app.add_exception_handler(RequestValidationError, validation_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

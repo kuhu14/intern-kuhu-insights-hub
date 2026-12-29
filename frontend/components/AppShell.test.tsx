@@ -83,7 +83,9 @@ describe("AppShell", () => {
       "Chat",
       "Users",
     ]);
-    expect(screen.getByText("Test admin (admin)")).toBeInTheDocument();
+    expect(screen.getByText("Test admin")).toBeInTheDocument();
+    expect(screen.getByText("admin")).toBeInTheDocument(); // the role
+    expect(screen.getByText("TA")).toBeInTheDocument(); // the initials
   });
 
   it("logs out through the route handler, then opens /login", async () => {

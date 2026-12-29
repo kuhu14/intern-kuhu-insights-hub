@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LogoMark } from "@/components/AuthCard";
 import { hasPermission, SessionContext } from "@/components/SessionContext";
 import { api, type Me, type Permission } from "@/lib/api";
 import { logOut } from "@/lib/auth";
@@ -18,6 +19,8 @@ const NAV_LINKS: readonly NavLink[] = [
   { href: "/admin/users", label: "Users", permission: "manage_users" },
 ];
 
+const AUTH_PAGES = new Set(["/login", "/register"]);
+
 /** How often to check that the session is still valid. */
 const SESSION_CHECK_MS = 30_000;
 
@@ -28,7 +31,8 @@ type AppShellProps = {
 /** Header and sidebar around every page. Below 768 px the sidebar is a menu. */
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
-  const isLoginPage = pathname === "/login";
+  // The login and register pages have no menu and no session to check.
+  const isLoginPage = AUTH_PAGES.has(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const [session, setSession] = useState<Me | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -115,13 +119,30 @@ export function AppShell({ children }: AppShellProps) {
               />
             </svg>
           </button>
-          <Link href="/" className="text-lg font-semibold">
+          <Link
+            href="/"
+            className="flex items-center gap-2 text-lg font-semibold"
+          >
+            <LogoMark />
             Insights Hub
           </Link>
           {session ? (
             <div className="ml-auto flex items-center gap-3">
-              <span className="hidden text-sm text-slate-700 sm:inline">
-                {session.user.full_name} ({session.user.role.replace("_", " ")})
+              <span className="hidden items-center gap-2 sm:flex">
+                <span
+                  aria-hidden="true"
+                  className="flex size-8 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-900"
+                >
+                  {initials(session.user.full_name)}
+                </span>
+                <span className="text-sm leading-tight">
+                  <span className="block font-medium">
+                    {session.user.full_name}
+                  </span>
+                  <span className="block text-slate-600 capitalize">
+                    {session.user.role.replaceAll("_", " ")}
+                  </span>
+                </span>
               </span>
               <button
                 type="button"
@@ -177,4 +198,11 @@ export function AppShell({ children }: AppShellProps) {
       </div>
     </SessionContext>
   );
+}
+
+/** "Ananya Sen" -> "AS". */
+function initials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  const letters = parts.length > 1 ? [parts[0], parts.at(-1)!] : parts;
+  return letters.map((part) => part[0]?.toUpperCase() ?? "").join("");
 }

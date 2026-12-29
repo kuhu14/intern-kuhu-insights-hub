@@ -16,6 +16,11 @@ _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("not-a-real-password")
 
 
+def hash_password(password: str) -> str:
+    """An Argon2id hash of the password, the only form that is ever stored."""
+    return _hasher.hash(password)
+
+
 def verify_password(password_hash: str | None, password: str) -> bool:
     """True if the password matches the hash. Pass None for an unknown user."""
     try:

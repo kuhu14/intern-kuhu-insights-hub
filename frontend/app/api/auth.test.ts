@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as logout } from "./auth/logout/route";
 import { POST as login } from "./auth/login/route";
+import { POST as register } from "./auth/register/route";
 import {
   GET as backendGet,
   POST as backendPost,
@@ -188,5 +189,46 @@ describe("route guard (proxy.ts)", () => {
     );
     expect(response.headers.get("location")).toBeNull();
     expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+});
+
+describe("POST /api/auth/register", () => {
+  it("passes the sign-up and the browser's address on, and sets no cookie", async () => {
+    upstream.mockResolvedValue(
+      Response.json({ user: { status: "pending" } }, { status: 201 }),
+    );
+    const body = JSON.stringify({ username: "asha" });
+
+    const response = await register(
+      new NextRequest("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        body,
+        headers: { "x-forwarded-for": "203.0.113.5" },
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    const [url, init] = upstream.mock.calls[0];
+    expect(url).toMatch(/\/auth\/register$/);
+    expect(init.body).toBe(body);
+    expect(init.headers["X-Forwarded-For"]).toBe("203.0.113.5");
+  });
+
+  it("passes on a 429 with its Retry-After", async () => {
+    upstream.mockResolvedValue(
+      Response.json(
+        { error: { code: "TOO_MANY_SIGNUPS", message: "wait" } },
+        { status: 429, headers: { "Retry-After": "120" } },
+      ),
+    );
+    const response = await register(
+      new NextRequest("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        body: "{}",
+      }),
+    );
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("120");
   });
 });

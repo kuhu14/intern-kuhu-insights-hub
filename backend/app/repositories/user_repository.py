@@ -5,10 +5,11 @@ Users always come from Postgres, whichever sales repository (file or postgres) r
 
 from dataclasses import dataclass
 
-from sqlalchemy import Engine, Select, func, select, update
+from sqlalchemy import Engine, Select, func, insert, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.models import RolePermission, User
+from app.db.models import Brand, Region, RolePermission, User
 
 PERMISSION_NAMES = [
     "view_dashboard",
@@ -83,14 +84,110 @@ class UserRepository:
     def get_by_id(self, user_id: int) -> UserRecord | None:
         return self._get(User.user_id == user_id)
 
+    def username_or_email_taken(self, username: str, email: str) -> bool:
+        """True if any user has this username or email, ignoring case."""
+        with Session(self._engine) as session:
+            found = session.execute(
+                select(User.user_id)
+                .where(
+                    or_(
+                        func.lower(User.username) == username.lower(),
+                        func.lower(User.email) == email.lower(),
+                    )
+                )
+                .limit(1)
+            ).first()
+        return found is not None
+
+    def create_pending_viewer(
+        self, username: str, full_name: str, email: str, password_hash: str
+    ) -> UserRecord | None:
+        """Add a self-registered user: role viewer, no scope, status pending.
+
+        None if the username or email was taken in the meantime (the unique
+        constraints, for two sign-ups at the same moment).
+        """
+        with Session(self._engine) as session:
+            try:
+                user_id = session.execute(
+                    insert(User)
+                    .values(
+                        username=username,
+                        full_name=full_name,
+                        email=email,
+                        role="viewer",
+                        region_scope=None,
+                        brand_scope=None,
+                        status="pending",
+                        password_hash=password_hash,
+                    )
+                    .returning(User.user_id)
+                ).scalar_one()
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                return None
+        return self.get_by_id(user_id)
+
     def list_users(self) -> list[UserRecord]:
         """Every user, by user_id."""
         with Session(self._engine) as session:
             rows = session.execute(_users_with_roles().order_by(User.user_id)).all()
         return [_to_record(row.User, row.RolePermission) for row in rows]
 
+    def roles(self) -> list[tuple[str, str, list[str]]]:
+        """(role, description, permissions) for every role, by name."""
+        with Session(self._engine) as session:
+            rows = session.scalars(
+                select(RolePermission).order_by(RolePermission.role)
+            ).all()
+            return [
+                (
+                    row.role,
+                    row.description,
+                    [name for name in PERMISSION_NAMES if getattr(row, name)],
+                )
+                for row in rows
+            ]
+
+    def region_names(self) -> list[str]:
+        with Session(self._engine) as session:
+            return list(
+                session.scalars(select(Region.region_name).order_by(Region.region_name))
+            )
+
+    def brand_names(self) -> list[str]:
+        with Session(self._engine) as session:
+            return list(
+                session.scalars(select(Brand.brand_name).order_by(Brand.brand_name))
+            )
+
+    def set_access(
+        self,
+        user_id: int,
+        role: str,
+        region_scope: str | None,
+        brand_scope: str | None,
+    ) -> UserRecord | None:
+        """Change a user's role and scope. None if there is no such user.
+
+        The trigger from migration 0005 raises token_version, so the user's
+        current tokens stop working and they log in again with the new access.
+        """
+        with Session(self._engine) as session:
+            result = session.execute(
+                update(User)
+                .where(User.user_id == user_id)
+                .values(role=role, region_scope=region_scope, brand_scope=brand_scope)
+            )
+            session.commit()
+        if result.rowcount == 0:
+            return None
+        return self.get_by_id(user_id)
+
     def set_status(self, user_id: int, status: str) -> UserRecord | None:
-        """Set a user to active or disabled. None if there is no such user."""
+        """Set a user to active or disabled (approving a pending one makes it
+        active). None if there is no such user."""
         with Session(self._engine) as session:
             result = session.execute(
                 update(User).where(User.user_id == user_id).values(status=status)

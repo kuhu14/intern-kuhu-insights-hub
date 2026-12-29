@@ -295,6 +295,7 @@ python -m alembic upgrade head      # rebuild
 | `0007` (`readonly_app`)   | Role for the SQL tool: SELECT on `v_sales_scoped` only, 5 s timeout        |
 | `0008` (`chat_log`)       | One row per chat answer, with the user's thumbs up or down (Week 9)        |
 | `0009` (`doc_chunks`)     | Document chunks with a pgvector embedding and a cosine index (Week 10)     |
+| `0010` (self-register)    | `pending` user status and generated user ids, for `/register`              |
 
 Index evidence (EXPLAIN ANALYZE before/after): [`docs/week04-explain.md`](docs/week04-explain.md).
 View checks: [`docs/week04-view-checks.sql`](docs/week04-view-checks.sql).
@@ -317,12 +318,13 @@ Wireframes: [`docs/wireframes.md`](docs/wireframes.md).
 
 | Path           | What it shows                                                                        |
 | -------------- | ------------------------------------------------------------------------------------ |
-| `/`            | Home                                                                                 |
+| `/`            | Home: a greeting, what you can see, a card per section your role allows              |
 | `/sales`       | Sales table with filters, pages of 50 rows, and sorting by any column                |
 | `/dashboard`   | KPI tiles and 4 charts, all driven by one filter bar (region, brand, channel, dates) |
 | `/chat`        | Chat with the assistant about sales (only for roles with `use_ai_chat`)              |
 | `/login`       | Log in; every other page sends you here first if you are not logged in               |
-| `/admin/users` | User list with Enable / Disable (only shown to roles with `manage_users`)            |
+| `/register`    | Create an account; it waits for an admin's approval before it can log in             |
+| `/admin/users` | Sign-ups to Approve / Reject; every user with Edit access and Enable / Disable       |
 
 Every filter and the page number are kept in the URL, so reloading or sharing a link
 restores the same view, for example `/sales?region=West&is_return=false&page=2`.
@@ -409,6 +411,53 @@ it back to our own server. `SameSite=Lax` stops other sites from sending it with
 POST/PATCH requests (CSRF), and `Secure` keeps it off plain HTTP. The token also never
 appears in page code, URLs or logs in the browser.
 More detail, including the attacks we tested: [`docs/security-notes.md`](docs/security-notes.md).
+
+### Creating an account (/register)
+
+Anyone can sign up on `/register` (linked from the login page). The account cannot
+see any data until an admin approves it:
+
+1. The form checks the details in the browser first, then posts to
+   `/api/auth/register`, which passes them on to the API's `POST /auth/register`.
+   No cookie is set: there is nothing to log in with yet.
+2. The API makes a **viewer** with no scope and status **pending**. The caller cannot
+   choose a role or scope (extra fields get 422). The password needs at least 12
+   characters, must not contain the username, and is stored only as an Argon2id hash.
+   A username or email that is already taken (in any case) gets 409.
+3. A pending user who logs in gets 403 `ACCOUNT_PENDING`, and the login page says so.
+4. The admin sees the sign-up at the top of the Users page (and as a note on the home
+   page) and clicks **Approve** (status `active`) or **Reject** (status `disabled`).
+5. At most 5 sign-ups an hour from one address (429 `TOO_MANY_SIGNUPS`). The Next.js
+   server sends the browser's address in `X-Forwarded-For`; the API believes that
+   header only from the same machine.
+
+Run `python -m alembic upgrade head` once to add migration 0010.
+A new account sees **all** regions and brands, like `viewer01`, because an empty
+scope means "everything". Narrow it with **Edit access** (below) before approving.
+
+### Changing a user's role and scope (Edit access)
+
+On the Users page, **Edit access** opens a dialog with the role, the region and the
+brand. It shows what the role can use and a sentence saying what the user will see,
+and warns when a regional or brand manager has no region or brand (they would see
+everything). It works for pending sign-ups too, so the scope is set before approval.
+
+| Method | Path                            | What it does                                           |
+| ------ | ------------------------------- | ------------------------------------------------------ |
+| GET    | `/admin/access-options`         | Every role (with its permissions), region and brand    |
+| PATCH  | `/admin/users/{user_id}/access` | Sets `role`, `region_scope` and `brand_scope` together |
+
+- Send all three fields; `null` for a scope means every region (or brand).
+- An unknown role, region or brand gets 422 `UNKNOWN_ROLE`, `UNKNOWN_REGION` or
+  `UNKNOWN_BRAND`. Names are exact (`North`, not `north`).
+- You cannot change your own access (403 `CANNOT_CHANGE_OWN_ACCESS`), so the last
+  admin can never remove their own `manage_users`.
+- The account's status stays as it is: saving access does not approve a sign-up.
+- The trigger from migration 0005 raises `token_version` when something really
+  changed, so the user is logged out on their next request and logs in again with
+  the new access. Saving the same values logs nobody out.
+- Re-running `scripts/seed_users.py` puts the 15 users from the sheet back to the
+  role, scope and status in the sheet. Accounts made on `/register` are not touched.
 
 ## Local LLM and chat (Week 8)
 

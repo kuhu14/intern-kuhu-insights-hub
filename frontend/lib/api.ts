@@ -18,6 +18,9 @@ export type UserStatus = User["status"];
 export type Permission = Me["permissions"][number];
 export type Rating = Schemas["FeedbackRequest"]["rating"];
 export type Feedback = Schemas["FeedbackOut"];
+export type AccessOptions = Schemas["AccessOptions"];
+export type RoleOption = Schemas["RoleOption"];
+export type AccessUpdate = Schemas["AccessUpdate"];
 
 // Only GET paths that answer with JSON: not POST /auth/login (called from the
 // server) and not the CSV download.
@@ -146,6 +149,15 @@ export const api = {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
+    }),
+  accessOptions: (signal?: AbortSignal) =>
+    get("/admin/access-options", undefined, signal),
+  /** Role and both scopes together; null scope = every region / brand. */
+  setUserAccess: (userId: number, access: AccessUpdate) =>
+    request<User>(`${API_BASE}/admin/users/${userId}/access`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(access),
     }),
   /** Thumbs up or down on one chat answer (chatId from the done event). */
   rateAnswer: (chatId: number, rating: Rating) =>

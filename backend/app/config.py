@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # next attempts get 429 until the oldest failure is older than the window.
     login_max_failures: int = 5
     login_window_seconds: int = 60
+    # Self-registration (/register): at most this many new accounts per window
+    # from one client address, to stop scripts filling the users table.
+    register_max_per_window: int = 5
+    register_window_seconds: int = 3600
 
     # Local LLM through Ollama (Week 8). Change the model here or in .env only:
     # the rest of the app talks to app/llm/client.py, never to Ollama directly.
