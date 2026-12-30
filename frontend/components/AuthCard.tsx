@@ -32,27 +32,28 @@ export function AuthCard({ title, intro, children }: AuthCardProps) {
   );
 }
 
-/** The small bar-chart mark next to the name. */
+/**
+ * The app's mark: a hub of three points joined to an amber centre. The same
+ * drawing is app/icon.svg (browser tab) and the PNGs in public/icons (taskbar).
+ */
 export function LogoMark({ className = "size-6" }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
       <rect width="24" height="24" rx="6" className="fill-blue-700" />
-      <rect x="5" y="12" width="3.5" height="7" rx="1" className="fill-white" />
-      <rect
-        x="10.25"
-        y="8"
-        width="3.5"
-        height="11"
-        rx="1"
-        className="fill-white"
-      />
-      <rect
-        x="15.5"
-        y="5"
-        width="3.5"
-        height="14"
-        rx="1"
-        className="fill-amber-400"
+      <g className="stroke-white" strokeWidth="1.6" strokeLinecap="round">
+        <line x1="12" y1="12" x2="12" y2="5.5" />
+        <line x1="12" y1="12" x2="17.63" y2="15.25" />
+        <line x1="12" y1="12" x2="6.37" y2="15.25" />
+      </g>
+      <circle cx="12" cy="5.5" r="2.1" className="fill-white" />
+      <circle cx="17.63" cy="15.25" r="2.1" className="fill-white" />
+      <circle cx="6.37" cy="15.25" r="2.1" className="fill-white" />
+      <circle
+        cx="12"
+        cy="12"
+        r="3.2"
+        strokeWidth="1"
+        className="fill-amber-400 stroke-blue-700"
       />
     </svg>
   );

@@ -20,6 +20,9 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Every page except /login and /register. Not the /api route handlers (they
-  // answer 401 themselves) and not Next.js files or the favicon.
-  matcher: ["/((?!login|register|api|_next/static|_next/image|favicon.ico).*)"],
+  // answer 401 themselves), not Next.js files, and not the icons and manifest,
+  // which the login page and the taskbar need before anyone has logged in.
+  matcher: [
+    "/((?!login|register|api|_next/static|_next/image|favicon.ico|icon|apple-icon|icons/|manifest.webmanifest).*)",
+  ],
 };
