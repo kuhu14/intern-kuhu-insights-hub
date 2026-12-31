@@ -150,6 +150,47 @@ def test_answer_streams_sql_then_rows_then_the_explanation(
     assert given["rows"][0] == ["2026-04", "4,64,383.64"]  # text for the model
 
 
+def test_the_result_says_in_plain_english_how_it_was_worked_out(
+    client, auth_headers, fake_llm, readonly_db_engine
+):
+    fake_llm.rounds = [run_sql_call(Q06), ("Sales peaked in June 2026.",)]
+    events = chat_as(client, auth_headers, "admin01")
+    [data] = [data for name, data in events if name == "sql_result"]
+    assert data["explanation"][:3] == [
+        "Calculates net sales for each month.",
+        "Only counts sales where the brand is Kesh King and the invoice date is "
+        "on or after 1 April 2026.",
+        "Sorted in date order.",
+    ]
+
+
+def test_the_same_table_is_shown_once_when_the_query_runs_twice(
+    client, auth_headers, fake_llm, readonly_db_engine
+):
+    # The model runs Q06, then runs it again (in two tool calls of one turn
+    # and in a later round): the user sees one table, not three.
+    fake_llm.rounds = [
+        [*run_sql_call(Q06), *run_sql_call(Q06)],
+        run_sql_call(Q06),
+        ("Sales peaked in June 2026.",),
+    ]
+    events = chat_as(client, auth_headers, "admin01")
+    assert names(events).count("tool") == 3
+    assert names(events).count("sql_result") == 1
+
+
+def test_different_tables_in_one_answer_are_all_shown(
+    client, auth_headers, fake_llm, readonly_db_engine
+):
+    total = "SELECT ROUND(SUM(net_value), 2) AS net_sales FROM v_sales_scoped"
+    fake_llm.rounds = [
+        [*run_sql_call(Q06), *run_sql_call(total)],
+        ("Done.",),
+    ]
+    events = chat_as(client, auth_headers, "admin01")
+    assert names(events).count("sql_result") == 2
+
+
 def test_a_failed_query_shows_no_table(
     client, auth_headers, fake_llm, readonly_db_engine
 ):

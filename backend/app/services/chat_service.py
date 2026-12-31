@@ -6,11 +6,16 @@ Events, each `event: <name>` plus one line of JSON `data`:
     token  {"text": "..."}                     a piece of the reply, in order
     tool   {"name": .., "arguments": {..}, "label": "get_total_sales(region=West)",
             "ok": true}                        the model used a tool
-    sql_result {"sql": .., "columns": [..], "rows": [[..]], "row_count": ..,
+    sql_result {"sql": .., "explanation": ["Calculates net sales ...", ..],
+            "columns": [..], "rows": [[..]], "row_count": ..,
             "duration_ms": .., "truncated": false,
             "chart": {"kind": "line" | "bar", "x": .., "y": ..} | null}
                                                a run_sql query ran: the UI shows
-                                               the SQL, the table and the chart
+                                               how it was worked out (plain
+                                               English), the table and the
+                                               chart. A result with the same
+                                               rows as one already sent in this
+                                               answer is not sent again.
     doc_result {"query": .., "hits": [{"chunk_id": .., "document": ..,
             "heading": .., "chunk_index": .., "text": .., "score": ..}]}
                                                a search_docs search ran (Week
@@ -97,7 +102,7 @@ from app.services.sql_tool import SqlResult, answer_data
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v10"
+SYSTEM_PROMPT = "chat_system_v11"
 # run_sql: first try + 2 self-corrections, search_docs: 1, then the answer
 MAX_TOOL_ROUNDS = 5
 
@@ -230,6 +235,7 @@ class ChatService:
         written: list[str] = []  # the model's reply so far
         answer: list[str] = []  # everything the user was sent, for chat_log
         last_sql: SqlResult | None = None  # the last query that ran
+        shown_tables: set[str] = set()  # results already sent, to send each once
         doc_hits: list[DocHit] = []  # every passage search_docs found
         searched = False  # search_docs ran this turn
         fixed_reply = False  # the app wrote the answer, not the model
@@ -305,7 +311,14 @@ class ChatService:
                 )
                 if outcome.sql_result is not None:
                     last_sql = outcome.sql_result
-                    yield sse("sql_result", answer_data(outcome.sql_result))
+                    # The model sometimes runs the same query again (or one
+                    # with the same rows): the user sees that table once.
+                    table = json.dumps(
+                        [last_sql.columns, last_sql.rows], default=str, sort_keys=True
+                    )
+                    if table not in shown_tables:
+                        shown_tables.add(table)
+                        yield sse("sql_result", answer_data(outcome.sql_result))
                 if outcome.doc_hits is not None:
                     searched = True
                     doc_hits.extend(outcome.doc_hits)

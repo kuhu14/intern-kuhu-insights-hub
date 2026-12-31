@@ -130,9 +130,22 @@ function ReplyTable({ header, rows }: { header: string[]; rows: string[][] }) {
   );
 }
 
-/** The reply: the answer, its explanation and any table of key figures. */
-export function ReplyText({ text }: { text: string }) {
-  const blocks: ReactNode[] = parseReply(text).map((block, index) => {
+/**
+ * The reply: the answer, its explanation and any table of key figures.
+ * hideTables: the rows are already shown above (a query's result table), so a
+ * table the model wrote as well would show the same figures twice.
+ */
+export function ReplyText({
+  text,
+  hideTables = false,
+}: {
+  text: string;
+  hideTables?: boolean;
+}) {
+  const parsed = parseReply(text).filter(
+    (block) => !(hideTables && block.kind === "table"),
+  );
+  const blocks: ReactNode[] = parsed.map((block, index) => {
     switch (block.kind) {
       case "paragraph":
         return (

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { SqlAnswerData } from "@/lib/chat";
 import {
@@ -26,10 +26,34 @@ function answer(change: Partial<SqlAnswerData> = {}): SqlAnswerData {
 }
 
 describe("SqlAnswer", () => {
-  it("shows the SQL that ran", () => {
+  it("says in plain English how the figures were worked out", () => {
+    const explanation = [
+      "Calculates net sales for each region.",
+      "Only sales you are allowed to see are included.",
+    ];
+    render(<SqlAnswer data={answer({ explanation })} />);
+    const box = screen.getByRole("region", {
+      name: "How this was worked out",
+    });
+    expect(
+      within(box)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(explanation);
+  });
+
+  it("keeps the SQL one click away, closed at first", () => {
     render(<SqlAnswer data={answer()} />);
-    expect(screen.getByText("SQL used")).toBeInTheDocument();
-    expect(screen.getByText(answer().sql)).toBeInTheDocument();
+    const summary = screen.getByText("Show the query");
+    const details = summary.closest("details")!;
+    expect(details.open).toBe(false);
+    expect(within(details).getByText(answer().sql)).toBeInTheDocument();
+  });
+
+  it("still works for a result without an explanation", () => {
+    render(<SqlAnswer data={answer({ explanation: undefined })} />);
+    expect(screen.getByText("How this was worked out")).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
   });
 
   it("shows every row in a table with readable headings", () => {

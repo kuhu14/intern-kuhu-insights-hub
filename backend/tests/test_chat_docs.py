@@ -73,7 +73,7 @@ def test_the_prompt_says_which_tool_is_for_what():
     system = load_system_prompt(
         SYSTEM_PROMPT, schema="", full_name="A", role="r", scope="s"
     )
-    assert SYSTEM_PROMPT == "chat_system_v10"
+    assert SYSTEM_PROMPT == "chat_system_v11"
     assert (
         "Use run_sql for numbers in the sales data, use search_docs for policy and "
         "product questions, and use both when a question needs both" in system

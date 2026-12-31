@@ -8,6 +8,8 @@ export type ChatMessage = components["schemas"]["ChatMessage"];
 /** A query the assistant ran: shown with its answer (Week 9). */
 export type SqlAnswerData = {
   sql: string;
+  // How the figures were worked out, in plain English, one sentence each.
+  explanation?: string[];
   columns: string[];
   rows: (string | number | boolean | null)[][];
   row_count: number;

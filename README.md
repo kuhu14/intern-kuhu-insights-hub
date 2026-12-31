@@ -558,10 +558,10 @@ brand managers only see their own region or brand in the filter dropdowns.
 
 The chat now answers questions about the sales data by writing its own SQL. Ask,
 for example, "Which region had the highest net sales in FY 2025-26?" The answer
-shows the SQL that ran, the result table, a chart when the result is a series,
-and an explanation: the direct answer, a short paragraph on what it means for the
-business and, for 3 or more rows, a small table of the key figures. Each answer
-can be rated with 👍 or 👎.
+shows how the figures were worked out in plain English (the SQL one click away),
+the result table, a chart when the result is a series, and an explanation: the
+direct answer and a short paragraph on what it means for the business. Each
+answer can be rated with 👍 or 👎.
 
 ### Set up (first time only)
 
@@ -586,7 +586,7 @@ explained answer all fit. That uses about 0.25 GB more memory.
 1. **Guardrails** (`app/services/guardrails.py`) run before the model. A request to
    change or delete data, for passwords, for a forecast, or for data the set does
    not have gets a fixed reply: no model call and no SQL.
-2. **The model** gets the system prompt `app/llm/prompts/chat_system_v10.md` (v1 to v10
+2. **The model** gets the system prompt `app/llm/prompts/chat_system_v11.md` (v1 to v11
    are kept), the schema notes from Part 1 of
    [`docs/schema_for_llm.md`](docs/schema_for_llm.md), and two tools:
    `run_sql(sql)` and, since Week 10, `search_docs(query)` (see
@@ -603,14 +603,25 @@ explained answer all fit. That uses about 0.25 GB more memory.
    to correct, up to 3 tries. For a result of a name (or month) and a number with 3
    or more rows, the app also tells the model which row is the highest and which
    the lowest, so the explanation never picks them wrongly.
-5. **The page shows** the SQL, the rows and, for two columns, a chart (a line over
-   time in date order, bars for names), then the model's explanation. Tables, lists and bold text
-   in the explanation are shown as such (`components/ReplyText.tsx`); the reply is
-   never run as HTML.
+5. **The page shows** "How this was worked out", the rows and, for two columns, a
+   chart (a line over time in date order, bars for names), then the model's
+   explanation.
+   - **How this was worked out** is the query in plain English, such as "Calculates
+     net sales for each region. Only counts sales where the invoice date is between
+     1 April 2025 and 31 March 2026. Sorted from highest to lowest."
+     `app/services/sql_explain.py` writes it from the SQL that ran (sqlglot, no
+     model call), so it is instant and always matches the query. The SQL itself
+     is under **Show the query**.
+   - **Each table once:** a result with the same rows as one already shown in the
+     answer is not sent again (`chat_service.py`), and since prompt v11 the model
+     does not write the rows out as a table. If it still does, the page hides
+     that table when a result table is shown above it. Lists and bold text in
+     the explanation are shown as such (`components/ReplyText.tsx`); the reply
+     is never run as HTML.
 6. **The answer is recorded** in `chat_log`, and the user can rate it.
 
-`POST /chat` streams Server-Sent Events: `token`, `tool`, `sql_result` (SQL, rows,
-chart), `doc_result` (the passages found by `search_docs`), then `done` (with
+`POST /chat` streams Server-Sent Events: `token`, `tool`, `sql_result` (SQL, plain
+English explanation, rows, chart), `doc_result` (the passages found by `search_docs`), then `done` (with
 `chat_id`) or `error`.
 
 ### chat_log and feedback

@@ -57,21 +57,36 @@ export function formatAxis(value: number): string {
 }
 
 /**
- * One query the assistant ran, shown with its answer: the SQL, the rows as a
- * table, and a chart when the result is a label and a number.
+ * One query the assistant ran, shown with its answer: how it was worked out in
+ * plain English (the SQL itself one click away), the rows as a table, and a
+ * chart when the result is a label and a number.
  */
 export function SqlAnswer({ data }: { data: SqlAnswerData }) {
   const rowWord = data.row_count === 1 ? "row" : "rows";
+  const explanation = data.explanation ?? [];
   return (
     <div className="flex w-full flex-col gap-3">
-      <details open className="rounded-xl border border-slate-200 bg-slate-50">
-        <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-700">
-          SQL used
-        </summary>
-        <pre className="overflow-x-auto border-t border-slate-200 px-3 py-2 text-sm whitespace-pre-wrap text-slate-800">
-          <code>{data.sql}</code>
-        </pre>
-      </details>
+      <section
+        aria-label="How this was worked out"
+        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800"
+      >
+        <h3 className="font-medium text-slate-700">How this was worked out</h3>
+        {explanation.length ? (
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {explanation.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : null}
+        <details className="mt-1">
+          <summary className="cursor-pointer text-slate-600 hover:text-slate-900">
+            Show the query
+          </summary>
+          <pre className="mt-1 overflow-x-auto rounded-lg border border-slate-200 bg-white px-3 py-2 whitespace-pre-wrap text-slate-800">
+            <code>{data.sql}</code>
+          </pre>
+        </details>
+      </section>
 
       {data.chart ? <AnswerChart data={data} /> : null}
 

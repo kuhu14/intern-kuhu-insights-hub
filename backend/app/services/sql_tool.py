@@ -33,6 +33,7 @@ from sqlalchemy import Engine
 
 from app.db.scoped import scoped_connection
 from app.repositories.sales_repository import DataScope
+from app.services.sql_explain import explain_sql
 from app.services.sql_validator import MAX_ROWS, SqlValidationError, validate_sql
 
 logger = logging.getLogger(__name__)
@@ -188,9 +189,11 @@ def chart_for(result: SqlResult) -> dict[str, str] | None:
 
 
 def answer_data(result: SqlResult) -> dict[str, Any]:
-    """What the user sees next to the answer: the SQL, the table and a chart."""
+    """What the user sees next to the answer: how it was worked out in plain
+    English, the SQL (one click away), the table and a chart."""
     return {
         "sql": result.sql,
+        "explanation": explain_sql(result.sql),
         "columns": result.columns,
         "rows": result.rows,
         "row_count": result.row_count,

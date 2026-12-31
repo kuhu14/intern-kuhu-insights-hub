@@ -60,6 +60,13 @@ function errorText(error: unknown): string {
 }
 
 /** The conversation sent to the API: finished turns with text, newest 20. */
+/** Two query results with the same columns and rows are the same table. */
+export function sameTable(a: SqlAnswerData, b: SqlAnswerData): boolean {
+  return (
+    JSON.stringify([a.columns, a.rows]) === JSON.stringify([b.columns, b.rows])
+  );
+}
+
 function history(turns: Turn[]): ChatMessage[] {
   return turns
     .filter((turn) => turn.content.trim() !== "")
@@ -117,10 +124,12 @@ export function ChatView() {
       case "tool":
         break; // a failed try is not shown; a query that ran comes as sql_result
       case "sql_result":
-        updateReply((reply) => ({
-          ...reply,
-          results: [...(reply.results ?? []), event],
-        }));
+        // The same table twice in one answer is shown once.
+        updateReply((reply) =>
+          (reply.results ?? []).some((shown) => sameTable(shown, event))
+            ? reply
+            : { ...reply, results: [...(reply.results ?? []), event] },
+        );
         break;
       case "doc_result":
         updateReply((reply) => ({
@@ -268,8 +277,14 @@ export function ChatView() {
                 {turn.results?.map((result, resultIndex) => (
                   <SqlAnswer key={resultIndex} data={result} />
                 ))}
-                {/* The answer, its explanation and any table of key figures. */}
-                {turn.content ? <ReplyText text={turn.content} /> : null}
+                {/* The answer and its explanation. With a result table above,
+                    a table the model wrote too would repeat it: not shown. */}
+                {turn.content ? (
+                  <ReplyText
+                    text={turn.content}
+                    hideTables={Boolean(turn.results?.length)}
+                  />
+                ) : null}
                 {/* Week 10: a chip for each passage the answer cites. */}
                 {turn.passages?.length ? (
                   <CitationChips

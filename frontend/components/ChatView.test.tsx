@@ -125,6 +125,49 @@ describe("ChatView", () => {
     expect(screen.queryByText(/Thinking/)).not.toBeInTheDocument();
   });
 
+  it("shows the same table once and drops a table the model repeats in words", async () => {
+    renderChat();
+    await ask("Net sales by region?");
+    const result = sse("sql_result", {
+      sql: "SELECT region, SUM(net_value) AS net_sales FROM v_sales_scoped GROUP BY 1",
+      explanation: ["Calculates net sales for each region."],
+      columns: ["region", "net_sales"],
+      rows: [
+        ["West", 300],
+        ["North", 200],
+      ],
+      row_count: 2,
+      duration_ms: 5,
+      truncated: false,
+      chart: null,
+    });
+    stream.push(
+      result +
+        result +
+        sse("token", {
+          text: "West leads.\n\n| Region | Net sales |\n| --- | --- |\n| West | ₹300 |",
+        }) +
+        DONE,
+    );
+    stream.end();
+    expect(await screen.findByText("West leads.")).toBeInTheDocument();
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(screen.getAllByText("How this was worked out")).toHaveLength(1);
+  });
+
+  it("keeps a table the model writes when no query ran", async () => {
+    renderChat();
+    await ask("Compare the credit terms");
+    stream.push(
+      sse("token", {
+        text: "Here they are.\n\n| Channel | Days |\n| --- | --- |\n| Modern Trade | 45 |",
+      }) + DONE,
+    );
+    stream.end();
+    expect(await screen.findByText("Here they are.")).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
   it("shows the SQL, the result table and the chart before the answer", async () => {
     renderChat();
     await ask("Show monthly net sales for Kesh King");
@@ -150,7 +193,9 @@ describe("ChatView", () => {
         }),
     );
 
-    expect(await screen.findByText("SQL used")).toBeInTheDocument();
+    expect(
+      await screen.findByText("How this was worked out"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/SELECT to_char/)).toBeInTheDocument();
     expect(
       screen.getByRole("table", { name: /Result of the query: 2 rows/ }),
