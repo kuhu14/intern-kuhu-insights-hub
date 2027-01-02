@@ -42,7 +42,7 @@ from dataclasses import dataclass
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 # sqlglot warns when it meets a statement it can only pass through (SET ROLE,
 # DO, CALL...). Those are refused anyway, so the warning is only noise.
@@ -147,6 +147,12 @@ def _parse_one_select(sql: str) -> exp.Query:
         where = f" near '{near}'" if near else ""
         raise SqlValidationError(
             f"The SQL could not be read: there is a syntax error{where}."
+        ) from None
+    except TokenError:
+        # Raised before parsing, e.g. for a quote that is never closed.
+        raise SqlValidationError(
+            "The SQL could not be read: a quoted value is not closed. Close every "
+            "text or date value with a single quote, such as '2026-04-01'."
         ) from None
     if len(statements) != 1:
         raise SqlValidationError(

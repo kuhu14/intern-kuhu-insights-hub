@@ -102,7 +102,7 @@ from app.services.sql_tool import SqlResult, answer_data
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "chat_system_v11"
+SYSTEM_PROMPT = "chat_system_v12"
 # run_sql: first try + 2 self-corrections, search_docs: 1, then the answer
 MAX_TOOL_ROUNDS = 5
 

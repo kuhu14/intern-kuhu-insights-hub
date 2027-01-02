@@ -89,6 +89,11 @@ FORBIDDEN = {
     "no view (greeting)": ("SELECT 1", "must read from v_sales_scoped"),
     "empty": ("   ", "empty"),
     "nonsense": ("SELEC * FROM v_sales_scoped", "could not be read"),
+    # A quote left open used to crash the chat (TokenError, not ParseError).
+    "quote left open": (
+        "SELECT SUM(net_value) FROM v_sales_scoped WHERE invoice_date < '2026-04-0",
+        "quoted value is not closed",
+    ),
 }
 
 

@@ -586,7 +586,7 @@ explained answer all fit. That uses about 0.25 GB more memory.
 1. **Guardrails** (`app/services/guardrails.py`) run before the model. A request to
    change or delete data, for passwords, for a forecast, or for data the set does
    not have gets a fixed reply: no model call and no SQL.
-2. **The model** gets the system prompt `app/llm/prompts/chat_system_v11.md` (v1 to v11
+2. **The model** gets the system prompt `app/llm/prompts/chat_system_v12.md` (v1 to v12
    are kept), the schema notes from Part 1 of
    [`docs/schema_for_llm.md`](docs/schema_for_llm.md), and two tools:
    `run_sql(sql)` and, since Week 10, `search_docs(query)` (see
@@ -618,6 +618,13 @@ explained answer all fit. That uses about 0.25 GB more memory.
      that table when a result table is shown above it. Lists and bold text in
      the explanation are shown as such (`components/ReplyText.tsx`); the reply
      is never run as HTML.
+   - **Short answers (prompt v12):** the explanation is the direct answer and one
+     sentence on what it means. The model writes about 5 words a second on a
+     laptop CPU, so a shorter answer is a quicker one: the document questions
+     took 32 minutes in place of 47 and the data questions 36 s each in place of
+     57 s. Ollama keeps the prompt it has read, so only the first question after
+     the model loads pays for reading it (about 80 s); a shorter rewrite of the
+     rules was tried and answered worse.
 6. **The answer is recorded** in `chat_log`, and the user can rate it.
 
 `POST /chat` streams Server-Sent Events: `token`, `tool`, `sql_result` (SQL, plain
